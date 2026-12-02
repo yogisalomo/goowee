@@ -242,9 +242,17 @@ cp "$(tinygo env TINYGOROOT)/targets/wasm_exec.js" web/
   goroutines (error boundaries and contained handler panics do), which TinyGo
   has had since 0.43. CI tests 0.45, which needs Go 1.26 or 1.27 installed
   (your module can still say `go 1.25`).
-- **Prefer Go 1.27 under TinyGo.** TinyGo compiles the installed Go's
-  standard library, and with 1.26's `strconv` every float it formats
-  allocates: each bound number, each canvas coordinate. With 1.27 none do.
+- **The Go version under TinyGo matters.** TinyGo compiles the installed
+  Go's standard library, and each version costs something:
+  - With Go 1.26, every float the app formats allocates (each bound number,
+    each canvas coordinate). With 1.27 none do.
+  - Go 1.27's `encoding/json` is built on `encoding/json/v2`, about 110 KB
+    brotli more for an app that links it (`core.UseJSON`, `goowee/rpc`, or
+    its own use). The tutorial site grows from 371 KB to 482 KB. An app
+    without JSON gets slightly smaller.
+
+  Use 1.27 unless your app links `encoding/json` and download size matters
+  more than allocations. CI tests with 1.27.
 - **`-stack-size=1MB` is required.** TinyGo's default goroutine stack is 64 KB,
   and goowee renders recursively: about 20 nested component, element and scope
   levels overflow it, and TinyGo notices only after memory is corrupted. 1 MB
