@@ -240,8 +240,11 @@ cp "$(tinygo env TINYGOROOT)/targets/wasm_exec.js" web/
 
 - **Use TinyGo 0.44 or later.** goowee needs `recover` on wasm alongside
   goroutines (error boundaries and contained handler panics do), which TinyGo
-  has had since 0.43. CI tests 0.45, which needs Go 1.26 or newer installed
+  has had since 0.43. CI tests 0.45, which needs Go 1.26 or 1.27 installed
   (your module can still say `go 1.25`).
+- **Prefer Go 1.27 under TinyGo.** TinyGo compiles the installed Go's
+  standard library, and with 1.26's `strconv` every float it formats
+  allocates: each bound number, each canvas coordinate. With 1.27 none do.
 - **`-stack-size=1MB` is required.** TinyGo's default goroutine stack is 64 KB,
   and goowee renders recursively: about 20 nested component, element and scope
   levels overflow it, and TinyGo notices only after memory is corrupted. 1 MB

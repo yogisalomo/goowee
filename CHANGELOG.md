@@ -142,8 +142,11 @@ time. The public surface freezes under semver at v1.
 ### Changed
 
 - CI runs the unit tests under TinyGo (`make test-tinygo`), for every
-  package that runs in the browser (#226). The test suites also pass on
-  Go 1.27, whose `encoding/json` writes invalid UTF-8 as a raw U+FFFD.
+  package that runs in the browser (#226), with Go 1.27 underneath: with
+  Go 1.26's `strconv`, TinyGo allocates for every float it formats (bound
+  numbers, canvas coordinates), so `docs/guides/serving.md` now recommends
+  1.27 for TinyGo builds. The test suites also pass on Go 1.27, whose
+  `encoding/json` writes invalid UTF-8 as a raw U+FFFD.
 - CI builds and tests the TinyGo target with TinyGo 0.45 (was 0.44), which
   needs Go 1.26 or newer installed. It fixes two bugs in TinyGo's
   panic/recover support, one of which crashed the `h` unit tests under 0.44
