@@ -233,14 +233,15 @@ tinygo build -target wasm -opt z -no-debug -stack-size=1MB -o web/main.wasm ./cm
 cp "$(tinygo env TINYGOROOT)/targets/wasm_exec.js" web/
 ```
 
-| brotli -q 11 | Go 1.25 | TinyGo 0.44 |
+| brotli -q 11 | Go 1.25 | TinyGo 0.45 |
 |---|---:|---:|
-| minimal app (`test/e2e/hello`) | 797 KB | 194 KB |
-| tutorial site (`examples/counter`) | 989 KB | 299 KB |
+| minimal app (`test/e2e/hello`) | 748 KB | 173 KB |
+| tutorial site (`examples/counter`) | 1,120 KB | 371 KB |
 
 - **Use TinyGo 0.44 or later.** goowee needs `recover` on wasm alongside
   goroutines (error boundaries and contained handler panics do), which TinyGo
-  has had since 0.43.
+  has had since 0.43. CI tests 0.45, which needs Go 1.26 or newer installed
+  (your module can still say `go 1.25`).
 - **`-stack-size=1MB` is required.** TinyGo's default goroutine stack is 64 KB,
   and goowee renders recursively: about 20 nested component, element and scope
   levels overflow it, and TinyGo notices only after memory is corrupted. 1 MB
@@ -252,8 +253,9 @@ cp "$(tinygo env TINYGOROOT)/targets/wasm_exec.js" web/
   fan-out is about 1.8× slower (1,000 subscribers: 6.8 µs against 3.8 µs).
 - **What's missing.** TinyGo has no `runtime.Callers`. The dev-mode change log
   shows a write's location as "unknown", and dependency warnings carry no
-  file and line. Parts of `reflect` and some `encoding/json` uses are
-  unsupported in your own code. `int` is 32 bits on TinyGo's wasm target.
+  file and line. TinyGo 0.45 fills in most of `reflect` (building
+  types at run time, `Value.Call`, `MakeFunc`, channels), so more packages
+  that rely on it compile, but check yours with a TinyGo build. `int` is 32 bits on TinyGo's wasm target.
 
 **Which to choose:** TinyGo when the download matters most (mobile, first
 visits, many small apps); the standard toolchain when you depend on packages
