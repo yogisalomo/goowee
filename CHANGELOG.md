@@ -172,6 +172,11 @@ time. The public surface freezes under semver at v1.
 
 ### Fixed
 
+- On TinyGo builds, `ShowElse`, `Switch` and routes keep their keying again
+  (#224). TinyGo's `reflect.Value.Comparable` reports a struct with a nil
+  interface field as uncomparable, which is the shape of those keys when the
+  app sets none, so rows were matched by position and dev mode warned
+  "uncomparable key". goowee now decides comparability itself.
 - Unmounting an `h.VirtualList` with measured rows threw in the runtime
   (`MutationObserver` has no `unobserve`); it now stops watching that list and
   keeps watching the others.
