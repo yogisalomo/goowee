@@ -233,7 +233,7 @@ tinygo build -target wasm -opt z -no-debug -stack-size=1MB -o web/main.wasm ./cm
 cp "$(tinygo env TINYGOROOT)/targets/wasm_exec.js" web/
 ```
 
-| brotli -q 11 | Go 1.25 | TinyGo 0.45 |
+| brotli -q 11 | Go 1.25 | TinyGo 0.45 on Go 1.26 |
 |---|---:|---:|
 | minimal app (`test/e2e/hello`) | 748 KB | 173 KB |
 | tutorial site (`examples/counter`) | 1,120 KB | 371 KB |
