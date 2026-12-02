@@ -1,3 +1,8 @@
+//go:build !tinygo
+
+// The guard reads the module's source, which needs a file system: it runs
+// with the standard toolchain.
+
 package host
 
 import (

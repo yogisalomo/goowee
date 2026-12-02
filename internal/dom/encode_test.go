@@ -52,6 +52,10 @@ func randomMutation(rng *rand.Rand) core.Mutation {
 
 // The hand-written encoder must produce exactly what json.Marshal does — the
 // runtime parses it as JSON, and json.Marshal was the encoder before.
+// Host builds always link encoding/json for values the encoder doesn't write
+// itself; in the browser an app links it the same way (core.UseJSON).
+func init() { core.UseJSON(json.Marshal) }
+
 func TestEncodeBatchMatchesEncodingJSON(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	for i := 0; i < 2000; i++ {
@@ -64,7 +68,7 @@ func TestEncodeBatchMatchesEncodingJSON(t *testing.T) {
 			t.Fatalf("json.Marshal: %v", err)
 		}
 		got, dropped := EncodeBatch(batch)
-		if dropped != nil || !bytes.Equal(got, want) {
+		if dropped != nil || !sameJSON(got, want) {
 			t.Fatalf("batch %d differs from json.Marshal\n got: %s\nwant: %s\ndropped: %v", i, got, want, dropped)
 		}
 	}
@@ -108,7 +112,7 @@ func FuzzEncodeString(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		want, _ := json.Marshal(s)
-		if got := appendString(nil, s); !bytes.Equal(got, want) {
+		if got := appendString(nil, s); !sameJSON(got, want) {
 			t.Fatalf("appendString(%q) = %s, want %s", s, got, want)
 		}
 	})
@@ -123,7 +127,7 @@ func FuzzEncodeFloat(f *testing.F) {
 	f.Fuzz(func(t *testing.T, v float64) {
 		want, err := json.Marshal(v)
 		got, ok := appendFloat(nil, v, 64)
-		if (err == nil) != ok || (ok && !bytes.Equal(got, want)) {
+		if (err == nil) != ok || (ok && !sameJSON(got, want)) {
 			t.Fatalf("appendFloat(%v) = %s (ok=%v), want %s (err=%v)", v, got, ok, want, err)
 		}
 		want32, err32 := json.Marshal(float32(v))
@@ -132,4 +136,12 @@ func FuzzEncodeFloat(f *testing.F) {
 			t.Fatalf("appendFloat(float32 %v) = %s, want %s", float32(v), got32, want32)
 		}
 	})
+}
+
+// sameJSON compares encoder output with json.Marshal's. Go 1.27's
+// encoding/json writes invalid UTF-8 as a raw U+FFFD where earlier versions
+// write the escape \ufffd; the two are the same JSON.
+func sameJSON(got, want []byte) bool {
+	norm := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("\uFFFD"), []byte(`\ufffd`)) }
+	return bytes.Equal(norm(got), norm(want))
 }

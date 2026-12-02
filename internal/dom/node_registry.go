@@ -19,7 +19,7 @@ type DOMNode struct {
 type NodeRegistry struct {
 	nodes     map[int]*DOMNode
 	announced map[string]bool
-	ctls      []*core.EventControl // free event controls, reused by Dispatch
+	calls     []*handlerCall // free handler calls, reused by Dispatch
 
 	OnNewEventType func(eventType string, capture bool)
 
@@ -126,48 +126,73 @@ func (r *NodeRegistry) Dispatch(nodeID int, event string, dataJSON string) (opts
 
 	// The payload stays JSON text: each accessor the handler calls reads its
 	// field from it (#135). The decisions go into a control reused across
-	// events; a stack, since a handler can dispatch another event (a focus()
-	// inside a click handler) before it returns.
-	var ctl *core.EventControl
-	if n := len(r.ctls); n > 0 {
-		ctl, r.ctls = r.ctls[n-1], r.ctls[:n-1]
-		ctl.Reset()
+	// events (handlerCall).
+	var call *handlerCall
+	if n := len(r.calls); n > 0 {
+		call, r.calls = r.calls[n-1], r.calls[:n-1]
+		call.ctl.Reset()
 	} else {
-		ctl = new(core.EventControl)
+		call = new(handlerCall)
 	}
 
 	handled = true
 	opts = entry.Options
-	ev := core.NewEventDataJSON(event, nodeID, dataJSON, ctl)
-	defer func() {
-		r.ctls = append(r.ctls, ctl)
-		if rec := recover(); rec != nil {
-			core.Log(core.LogRecoverEventHandler, "panic in event handler", core.PanicFields(rec, map[string]any{
-				"event":  event,
-				"nodeId": nodeID,
-			}))
+	ev := core.NewEventDataJSON(event, nodeID, dataJSON, &call.ctl)
+	call.fn, call.ev = entry.Fn, ev
+	runHandler(call, event, nodeID)
+	call.fn, call.ev = nil, core.EventData{} // keep neither alive in the pool
+	r.calls = append(r.calls, call)
+
+	// Static options plus whatever the handler decided while running.
+	// A PreventWhen match is the runtime's decision; report it too, so
+	// gooweetest says "prevented" exactly when the browser would.
+	pd, sp := ev.Decisions()
+	covered := opts.PreventDefault || entry.Options.PreventWhen.Match(ev)
+	if pd && !covered && r.WarnDynamicPrevent && !r.warnedPrevent[event] {
+		// In a worker the event was dispatched on the page before this
+		// handler ran: its decision comes too late (#158).
+		if r.warnedPrevent == nil {
+			r.warnedPrevent = map[string]bool{}
 		}
-		// Static options plus whatever the handler decided while running.
-		// A PreventWhen match is the runtime's decision; report it too, so
-		// gooweetest says "prevented" exactly when the browser would.
-		pd, sp := ev.Decisions()
-		covered := opts.PreventDefault || entry.Options.PreventWhen.Match(ev)
-		if pd && !covered && r.WarnDynamicPrevent && !r.warnedPrevent[event] {
-			// In a worker the event was dispatched on the page before this
-			// handler ran: its decision comes too late (#158).
-			if r.warnedPrevent == nil {
-				r.warnedPrevent = map[string]bool{}
-			}
-			r.warnedPrevent[event] = true
-			core.Log(core.LogWarn, "e.PreventDefault() has no effect in worker mode; use h.PreventDefault() or h.PreventDefaultWhen(...)", map[string]any{"event": event})
-		}
-		opts.PreventDefault = covered || pd
-		opts.StopPropagation = opts.StopPropagation || sp
-	}()
-	// Batched: a handler that writes several signals notifies each once, after
-	// it returns, so derived state never sees a half-applied update.
-	core.Batch(func() { entry.Fn(ev) })
+		r.warnedPrevent[event] = true
+		core.Log(core.LogWarn, "e.PreventDefault() has no effect in worker mode; use h.PreventDefault() or h.PreventDefaultWhen(...)", map[string]any{"event": event})
+	}
+	opts.PreventDefault = covered || pd
+	opts.StopPropagation = opts.StopPropagation || sp
 	return
+}
+
+// handlerCall is one Dispatch's handler, its event and the control that
+// collects its decisions; Dispatch reuses them, as a stack, since a handler
+// can dispatch another event (a focus() inside a click handler).
+type handlerCall struct {
+	ctl core.EventControl
+	fn  func(core.EventData)
+	ev  core.EventData
+}
+
+func (c *handlerCall) run() { c.fn(c.ev) }
+
+// runHandler runs an event handler, batched: a handler that writes several
+// signals notifies each once, after it returns, so derived state never sees a
+// half-applied update. A panic in it is logged and contained.
+//
+// No closure captures a local here or in Dispatch: TinyGo moves every
+// variable a closure captures to the heap, which cost each pointermove nine
+// allocations. Batch gets a method value of the pooled call, and the
+// recovery is a deferred call with arguments.
+func runHandler(c *handlerCall, event string, nodeID int) {
+	defer recoverHandler(event, nodeID)
+	core.Batch(c.run)
+}
+
+func recoverHandler(event string, nodeID int) {
+	if rec := recover(); rec != nil {
+		core.Log(core.LogRecoverEventHandler, "panic in event handler", core.PanicFields(rec, map[string]any{
+			"event":  event,
+			"nodeId": nodeID,
+		}))
+	}
 }
 
 // listen is the mutation that tells the runtime a node has (on) or no longer

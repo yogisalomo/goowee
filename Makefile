@@ -1,4 +1,4 @@
-.PHONY: gooweevet size-build-tinygo size-check-tinygo size-build size-report size-check canvasbench wasm brotli ssr-server test bench perf-record perf-compare ssr-scaling size e2e pages-e2e boot serve serve-ssr clean cpwasm cpjs pages docker
+.PHONY: gooweevet test-tinygo size-build-tinygo size-check-tinygo size-build size-report size-check canvasbench wasm brotli ssr-server test bench perf-record perf-compare ssr-scaling size e2e pages-e2e boot serve serve-ssr clean cpwasm cpjs pages docker
 
 WASM_OUT = examples/counter/main.wasm
 WASM_BUDGET = 6291456
@@ -83,6 +83,15 @@ size-build-tinygo:
 	@mkdir -p $(SIZE_DIR)
 	$(TINYGO) build $(TINYGO_FLAGS) -o $(SIZE_DIR)/hello-tinygo.wasm ./test/e2e/hello
 	$(TINYGO) build $(TINYGO_FLAGS) -o $(SIZE_DIR)/counter-tinygo.wasm ./examples/counter
+
+# The unit tests under TinyGo, for every package that runs in the browser.
+# Left out: the CLI and SSR server (cmd/), the server side (ssr, rpc), the
+# build checks that run the go toolchain, and gooweetest, the harness for app
+# tests, which run on the standard toolchain (its FakeNet routes with Go
+# 1.22's net/http patterns, which TinyGo's net/http lacks).
+TINYGO_TEST_EXCLUDE = /cmd/|/ssr$$|/rpc$$|/internal/buildcheck$$|/gooweetest$$
+test-tinygo:
+	$(TINYGO) test -target wasm -stack-size=1MB $$(GOOS=js GOARCH=wasm go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... | grep -vE '$(TINYGO_TEST_EXCLUDE)')
 
 size-check-tinygo: size-build-tinygo
 	node scripts/wasm-size.mjs --check docs/perf/size-budget.json \

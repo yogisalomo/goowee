@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -153,6 +154,9 @@ func TestResponseJSON(t *testing.T) {
 // Outside the browser there's no network: Fetch fails, and a socket reports
 // the failure on the render loop.
 func TestUnavailableOutsideTheBrowser(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("on js/wasm the default transport is the browser's")
+	}
 	flush := install(t, nil)
 	if _, err := Fetch(context.Background(), Request{URL: "/api"}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Fetch: %v", err)

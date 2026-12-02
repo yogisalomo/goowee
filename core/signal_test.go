@@ -309,3 +309,24 @@ func TestSignalNotifyScalesLinearly(t *testing.T) {
 		t.Fatalf("16× subscribers cost %.0f× the time — notification is not linear", ratio)
 	}
 }
+
+// A struct holding a nil interface is comparable; under TinyGo,
+// reflect.Value.Comparable says otherwise, which made every Set of an equal
+// value notify (#224).
+func TestSignalSkipsEqualStructWithNilInterface(t *testing.T) {
+	type key struct {
+		name string
+		v    any
+	}
+	s := NewSignal(key{"a", nil})
+	runs := 0
+	s.Subscribe(func() { runs++ })
+	s.Set(key{"a", nil})
+	if runs != 0 {
+		t.Fatalf("an equal Set notified %d times", runs)
+	}
+	s.Set(key{"b", nil})
+	if runs != 1 {
+		t.Fatalf("a changed Set notified %d times, want 1", runs)
+	}
+}

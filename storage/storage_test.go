@@ -1,13 +1,23 @@
 package storage
 
 import (
+	goruntime "runtime"
 	"strings"
 	"testing"
 
 	"github.com/yogisalomo/goowee/internal/runtime"
 )
 
+// skipOnJS skips a test of the in-memory store native builds use: a js/wasm
+// test binary runs under Node, which has no browser storage.
+func skipOnJS(t *testing.T) {
+	if goruntime.GOOS == "js" {
+		t.Skip("js/wasm uses the browser's storage, which Node doesn't have")
+	}
+}
+
 func TestStore(t *testing.T) {
+	skipOnJS(t)
 	defer Local.Clear()
 	if _, ok := Local.Get("draft"); ok {
 		t.Fatal("empty store has a value")

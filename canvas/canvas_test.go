@@ -2,6 +2,7 @@ package canvas_test
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -16,6 +17,12 @@ import (
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/scene.json")
+
+// sceneJSON is embedded rather than read, so the comparison also runs where
+// tests have no file system (TinyGo's wasm target).
+//
+//go:embed testdata/scene.json
+var sceneJSON []byte
 
 func decode(t *testing.T, c *canvas.Ctx) []canvas.Command {
 	t.Helper()
@@ -202,14 +209,12 @@ func TestGoldenScene(t *testing.T) {
 		b.WriteByte('\n')
 	}
 	b.WriteString("]\n")
+	want := sceneJSON
 	if *update {
 		if err := os.WriteFile("testdata/scene.json", b.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
 		}
-	}
-	want, err := os.ReadFile("testdata/scene.json")
-	if err != nil {
-		t.Fatalf("%v (run go test ./canvas -update to create it)", err)
+		want = b.Bytes()
 	}
 	if !bytes.Equal(b.Bytes(), want) {
 		t.Fatalf("scene.json is out of date (go test ./canvas -update):\n%s", b.String())

@@ -141,6 +141,14 @@ time. The public surface freezes under semver at v1.
 
 ### Changed
 
+- CI runs the unit tests under TinyGo (`make test-tinygo`), for every
+  package that runs in the browser (#226), with Go 1.27 underneath: with
+  Go 1.26's `strconv`, TinyGo allocates for every float it formats (bound
+  numbers, canvas coordinates). Go 1.27's `encoding/json`, built on
+  `encoding/json/v2`, costs about 110 KB brotli in a TinyGo app that links
+  it (the example: 371 KB to 482 KB); `docs/guides/serving.md` explains the
+  choice. The test suites also pass on Go 1.27, whose
+  `encoding/json` writes invalid UTF-8 as a raw U+FFFD.
 - CI builds and tests the TinyGo target with TinyGo 0.45 (was 0.44), which
   needs Go 1.26 or newer installed. It fixes two bugs in TinyGo's
   panic/recover support, one of which crashed the `h` unit tests under 0.44
@@ -172,6 +180,12 @@ time. The public surface freezes under semver at v1.
 
 ### Fixed
 
+- TinyGo builds no longer allocate on every signal notification and event
+  (#226). TinyGo moves what a closure captures to the heap, and
+  `Signal.notify` and event dispatch deferred closures: 300 bound updates
+  took 314 allocations per frame (now 14), a pointermove 9 (now 0). On
+  TinyGo, a signal holding a struct with a nil interface field also stopped
+  notifying on an equal `Set` (the same `Comparable` fix as #224).
 - On TinyGo builds, `ShowElse`, `Switch` and routes keep their keying again
   (#224). TinyGo's `reflect.Value.Comparable` reports a struct with a nil
   interface field as uncomparable, which is the shape of those keys when the

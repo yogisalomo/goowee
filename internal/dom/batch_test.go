@@ -24,7 +24,7 @@ var batchSamples = append(append([]any{}, encodeSamples...),
 	"\xef\xbb\xbfleading BOM", "\xed\xa0\x80 encoded surrogate", "\xe2\x82a truncated", "\xc0\xaf overlong",
 	"\xef\xbf\xbd literal replacement", "a\xf0\x9f\x98\x80b", "\xf0\x9f", strings.Repeat("long ascii ", 50),
 	int64(maxVarintInt-1), int64(-maxVarintInt+1), int64(maxVarintInt), int64(-maxVarintInt),
-	int64(1<<53), int64(1<<53+1), int64(-(1<<53)-1), uint64(1<<53+1), uint(1<<60),
+	int64(1<<53), int64(1<<53+1), int64(-(1<<53)-1), uint64(1<<53+1), uint64(1<<60), uint(math.MaxUint),
 	int8(-3), uint8(200), uint16(65535), uint32(4e9),
 	json.Number("12.50"), (*int)(nil), float32(math.Copysign(0, -1)), struct {
 		A int `json:"a"`

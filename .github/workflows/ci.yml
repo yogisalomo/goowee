@@ -98,11 +98,12 @@ jobs:
       TINYGO_VERSION: '0.45.0'
     steps:
       - uses: actions/checkout@v4
-      # TinyGo 0.45 builds against the standard library of Go 1.26 or newer;
-      # the other jobs stay on go.mod's minimum, 1.25.
+      # TinyGo 0.45 builds against the standard library of Go 1.26 or 1.27.
+      # 1.27: with 1.26's strconv, TinyGo allocates for every float it formats
+      # (#226). The other jobs stay on go.mod's minimum, 1.25.
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26.x'
+          go-version: '1.27.x'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -113,6 +114,8 @@ jobs:
           wget -q "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo_${TINYGO_VERSION}_amd64.deb"
           sudo dpkg -i "tinygo_${TINYGO_VERSION}_amd64.deb"
           tinygo version
+      - name: Unit tests under TinyGo
+        run: make test-tinygo
       - name: TinyGo size report
         run: make size-check-tinygo
       - name: E2E on the TinyGo build (headless Chrome)
