@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"strconv"
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
@@ -15,7 +16,11 @@ import (
 // value a property), in both transports.
 func TestTypedBindingEncodesLikeBoxed(t *testing.T) {
 	floats := []float64{0, math.Copysign(0, -1), 0.1, 1.5, -2.25, 1e6, 1e21, 1e-7, 123456789.125, math.MaxFloat64, math.SmallestNonzeroFloat64, 1.0 / 3}
-	ints := []int{0, -1, 7, 1 << 53, math.MaxInt64, math.MinInt64}
+	ints := []int{0, -1, 7, math.MaxInt, math.MinInt}
+	if strconv.IntSize == 64 { // int is 32 bits under TinyGo's wasm target
+		one := 1
+		ints = append(ints, one<<53)
+	}
 	strs := []string{"", "a", "héllo", "😀", "a\"b\\c\n", " ", "javascript:alert(1)", "\xff"}
 	var sigs []core.SignalAccessor
 	for _, f := range floats {

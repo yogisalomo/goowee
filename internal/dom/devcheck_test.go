@@ -1,6 +1,7 @@
 package dom
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -43,7 +44,8 @@ func TestDevCheckFlagsUndeclaredReadInFor(t *testing.T) {
 	if len(*warns) != 1 {
 		t.Fatalf("want one warning (once per read site), got %d: %+v", len(*warns), *warns)
 	}
-	if read, _ := (*warns)[0].Fields["read"].(string); !strings.Contains(read, "devcheck_test.go:") {
+	// TinyGo has no runtime.Callers, so it has no read site to name.
+	if read, _ := (*warns)[0].Fields["read"].(string); runtime.Compiler != "tinygo" && !strings.Contains(read, "devcheck_test.go:") {
 		t.Fatalf("warning should point at the read site, got %q", read)
 	}
 }

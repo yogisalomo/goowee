@@ -28,7 +28,7 @@ func TestFormatValueMatchesFmt(t *testing.T) {
 	var nilPtr *ptrStringer
 	values := []any{
 		nil, "", "héllo", true, false,
-		0, -7, math.MaxInt64, math.MinInt64, int8(-3), int16(300), int32(-70000), int64(1) << 62,
+		0, -7, math.MaxInt, math.MinInt, int64(math.MaxInt64), int64(math.MinInt64), int8(-3), int16(300), int32(-70000), int64(1) << 62,
 		uint(0), uint8(255), uint16(65535), uint32(1 << 31), uint64(math.MaxUint64), uintptr(42),
 		0.0, math.Copysign(0, -1), 0.1, 1e6, 1e21, 1e-7, 123456789.125, math.Inf(1), math.Inf(-1), math.NaN(),
 		float32(0.1), float32(1e6), float32(3.4e38),

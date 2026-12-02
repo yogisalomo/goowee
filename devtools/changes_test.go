@@ -2,6 +2,7 @@ package devtools_test
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,14 @@ import (
 	"github.com/yogisalomo/goowee/devtools"
 	"github.com/yogisalomo/goowee/hooks"
 )
+
+// Host builds always link fmt; in the browser an app links it for the
+// inspector's struct values the same way (core.UseFmt).
+func init() { core.UseFmt(fmt.Sprintf) }
+
+// hasCallers reports whether runtime.Callers works: TinyGo doesn't have it,
+// so a TinyGo build logs no write sites.
+var hasCallers = runtime.Compiler != "tinygo"
 
 func last(t *testing.T) devtools.Change {
 	t.Helper()
@@ -46,7 +55,7 @@ func TestChangeLogNamesTheSignalAndTheWriter(t *testing.T) {
 		t.Fatalf("values: from %q to %q", c.From, c.To)
 	}
 	// The store method is the "action": the frame that called Set.
-	if !strings.HasPrefix(c.At, "devtools/changes_test.go:") || c.Func != "devtools_test.(*store).add" {
+	if hasCallers && (!strings.HasPrefix(c.At, "devtools/changes_test.go:") || c.Func != "devtools_test.(*store).add") {
 		t.Fatalf("site: %s %s", c.At, c.Func)
 	}
 }
@@ -63,7 +72,7 @@ func TestChangeLogSkipsGooweeFrames(t *testing.T) {
 	if c.Name != "count" || c.From != "0" || c.To != "1" {
 		t.Fatalf("change: %+v", c)
 	}
-	if !strings.HasPrefix(c.At, "devtools/changes_test.go:") || c.Func != "devtools_test.TestChangeLogSkipsGooweeFrames" {
+	if hasCallers && (!strings.HasPrefix(c.At, "devtools/changes_test.go:") || c.Func != "devtools_test.TestChangeLogSkipsGooweeFrames") {
 		t.Fatalf("site: %s %s", c.At, c.Func)
 	}
 }

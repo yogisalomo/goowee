@@ -4,6 +4,7 @@ package dom
 
 import (
 	"fmt"
+	"runtime"
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
@@ -46,7 +47,10 @@ func boundUpdates(r *DOMRenderer, n int) func(step int) []core.Mutation {
 // frame allocates (the batch handed to the caller, the Batch bookkeeping)
 // doesn't grow with its updates. The frame is also encoded, as the bridge does.
 func TestAllocBudgetBoundUpdates(t *testing.T) {
-	const budget = 20 // per frame; 15 today
+	budget := 20.0 // per frame; 10 to 17 today
+	if runtime.Compiler == "tinygo" {
+		budget = 26 // its runtime takes a few more per frame: 14 to 22
+	}
 	for _, n := range []int{100, 2000} {
 		r := New()
 		frame := boundUpdates(r, n)
@@ -61,7 +65,7 @@ func TestAllocBudgetBoundUpdates(t *testing.T) {
 		avg := testing.AllocsPerRun(20, run)
 		t.Logf("%d bound updates: %.0f allocs per frame", 3*n, avg)
 		if avg > budget {
-			t.Errorf("%d bound updates: %.0f allocs per frame, budget %d (it must not grow with the updates)", 3*n, avg, budget)
+			t.Errorf("%d bound updates: %.0f allocs per frame, budget %.0f (it must not grow with the updates)", 3*n, avg, budget)
 		}
 	}
 }

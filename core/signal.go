@@ -2,7 +2,8 @@ package core
 
 import (
 	"math"
-	"reflect"
+
+	"github.com/yogisalomo/goowee/internal/compare"
 )
 
 // subscriber is one Subscribe registration. Unsubscribing marks it dead (O(1))
@@ -218,10 +219,9 @@ func (s *Signal[T]) notify() {
 		return
 	}
 	s.notifying = true
-	defer func() {
-		s.notifying = false
-		s.compact()
-	}()
+	// A method value, not a closure: TinyGo moves a variable a deferred
+	// closure captures to the heap, an allocation on every notification.
+	defer s.endNotify()
 
 	for pass := 0; ; pass++ {
 		if pass >= maxNotifyPasses {
@@ -253,6 +253,11 @@ func (s *Signal[T]) notify() {
 	}
 }
 
+func (s *Signal[T]) endNotify() {
+	s.notifying = false
+	s.compact()
+}
+
 func (s *Signal[T]) equal(a, b T) bool {
 	if s.eq != nil {
 		return s.eq(a, b)
@@ -280,13 +285,14 @@ func (s *Signal[T]) equal(a, b T) bool {
 	// it. Decide comparability by reflection instead: an uncomparable value
 	// (e.g. a signal holding a []T) is treated as always-changed, matching the
 	// previous recover-based fallback but without the crash on TinyGo.
-	// Value.Comparable inspects the dynamic value, so it also catches a
-	// comparable-looking struct whose interface field holds a slice.
+	// compare.Comparable inspects the dynamic value, so it also catches a
+	// comparable-looking struct whose interface field holds a slice (and,
+	// unlike TinyGo's reflect.Value.Comparable, accepts a nil one, #224).
 	ia, ib := any(a), any(b)
 	if ia == nil || ib == nil {
 		return ia == nil && ib == nil
 	}
-	if !reflect.ValueOf(ia).Comparable() || !reflect.ValueOf(ib).Comparable() {
+	if !compare.Comparable(ia) || !compare.Comparable(ib) {
 		return false
 	}
 	return ia == ib

@@ -113,6 +113,8 @@ jobs:
           wget -q "https://github.com/tinygo-org/tinygo/releases/download/v${TINYGO_VERSION}/tinygo_${TINYGO_VERSION}_amd64.deb"
           sudo dpkg -i "tinygo_${TINYGO_VERSION}_amd64.deb"
           tinygo version
+      - name: Unit tests under TinyGo
+        run: make test-tinygo
       - name: TinyGo size report
         run: make size-check-tinygo
       - name: E2E on the TinyGo build (headless Chrome)

@@ -2,6 +2,7 @@ package dom
 
 import (
 	"fmt"
+	goruntime "runtime"
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
@@ -10,10 +11,19 @@ import (
 	"github.com/yogisalomo/goowee/storage"
 )
 
+// skipWithoutStorage skips where storage is the browser's: a js/wasm test
+// binary runs under Node, which has none.
+func skipWithoutStorage(t *testing.T) {
+	if goruntime.GOOS == "js" {
+		t.Skip("js/wasm uses the browser's storage, which Node doesn't have")
+	}
+}
+
 // UsePersist waits for the mount: the hydrating render claims the server's
 // markup with the value the server rendered (it has no browser storage), and
 // the stored value arrives as an ordinary update afterwards.
 func TestUsePersistLoadsAfterHydration(t *testing.T) {
+	skipWithoutStorage(t)
 	storage.Local.Set("n", "5")
 	defer storage.Local.Clear()
 	n := core.NewSignal(0)

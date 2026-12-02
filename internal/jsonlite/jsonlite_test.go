@@ -1,6 +1,7 @@
 package jsonlite
 
 import (
+	"bytes"
 	"encoding/json"
 
 	"github.com/yogisalomo/goowee/core"
@@ -50,7 +51,7 @@ func FuzzDecode(f *testing.F) {
 func TestAppendMatchesEncodingJSON(t *testing.T) {
 	values := []any{
 		nil, true, false, "", "a<b>&c\"\\/\n\t\x01", "héllo 😀", "  ", "\xff\xfe",
-		0, -7, math.MaxInt64, int8(-1), int16(2), int32(-3), int64(math.MinInt64),
+		0, -7, math.MaxInt, int64(math.MaxInt64), int8(-1), int16(2), int32(-3), int64(math.MinInt64),
 		uint(1), uint8(255), uint16(3), uint32(4), uint64(math.MaxUint64),
 		0.0, math.Copysign(0, -1), 0.1, 1.5, 1e6, 1e20, 1e21, 1e-6, 1e-7, 123456789.125, math.MaxFloat64, math.SmallestNonzeroFloat64,
 		float32(0.1), float32(1e21), float32(1e-7), float32(3.4e38),
@@ -67,7 +68,7 @@ func TestAppendMatchesEncodingJSON(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, ok := Append(nil, v)
-		if !ok || string(got) != string(want) {
+		if !ok || !sameJSON(got, want) {
 			t.Errorf("Append(%#v) = %s (%v), json.Marshal gives %s", v, got, ok, want)
 		}
 	}
@@ -100,3 +101,11 @@ func TestAppendLeavesStructsToTheHook(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// sameJSON compares encoder output with json.Marshal's. Go 1.27's
+// encoding/json writes invalid UTF-8 as a raw U+FFFD where earlier versions
+// write the escape \ufffd; the two are the same JSON.
+func sameJSON(got, want []byte) bool {
+	norm := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("\uFFFD"), []byte(`\ufffd`)) }
+	return bytes.Equal(norm(got), norm(want))
+}
