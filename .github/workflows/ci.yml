@@ -95,12 +95,14 @@ jobs:
   tinygo:
     runs-on: ubuntu-latest
     env:
-      TINYGO_VERSION: '0.44.0'
+      TINYGO_VERSION: '0.45.0'
     steps:
       - uses: actions/checkout@v4
+      # TinyGo 0.45 builds against the standard library of Go 1.26 or newer;
+      # the other jobs stay on go.mod's minimum, 1.25.
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version: '1.26.x'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

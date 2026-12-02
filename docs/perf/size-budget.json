@@ -44,7 +44,7 @@
       ]
     },
     "test/e2e/hello (tinygo)": {
-      "brotli": 162187,
+      "brotli": 173288,
       "deny": [
         "net/http",
         "net",
@@ -58,7 +58,7 @@
       }
     },
     "examples/counter (tinygo)": {
-      "brotli": 354026,
+      "brotli": 371185,
       "deny": [
         "net/http",
         "net",

@@ -141,6 +141,13 @@ time. The public surface freezes under semver at v1.
 
 ### Changed
 
+- CI builds and tests the TinyGo target with TinyGo 0.45 (was 0.44), which
+  needs Go 1.26 or newer installed. It fixes two bugs in TinyGo's
+  panic/recover support, one of which crashed the `h` unit tests under 0.44
+  ("null function or function signature mismatch" in the panic replay). Its
+  fuller `reflect` and runtime make the example about 4% larger (brotli:
+  371 KB, was 358 KB). The TinyGo section of `docs/guides/serving.md` has
+  current sizes.
 - The Go side reaches the browser only through the runtime's `goowee.host`
   (#158, phase 1): the root and selectors, the URL and history, the router's
   scrolling, focus and announcement, visibility, storage and the embedded
