@@ -23,7 +23,7 @@ jobs:
       # Allocation-budget tests are tagged !race (the detector perturbs alloc
       # counts), so they don't run above — run them in a dedicated non-race step.
       - name: Allocation budgets
-        run: go test -run 'AllocBudget' -count=1 ./core/ ./internal/dom/
+        run: go test -run 'AllocBudget' -count=1 ./internal/engine/ ./internal/dom/
 
       - name: Build (native)
         run: go build ./...
@@ -55,7 +55,7 @@ jobs:
         run: go test -run '^$' -fuzz FuzzDiffer -fuzztime 45s ./gooweetest/
 
       - name: Benchmarks (smoke)
-        run: go test -run '^$' -bench . -benchtime=10x ./core/ ./internal/dom/
+        run: go test -run '^$' -bench . -benchtime=10x ./internal/engine/ ./internal/dom/
 
   e2e:
     runs-on: ubuntu-latest

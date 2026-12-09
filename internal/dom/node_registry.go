@@ -3,12 +3,12 @@ package dom
 import (
 	"strconv"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 type HandlerEntry struct {
-	Fn      func(core.EventData)
-	Options core.HandlerOptions
+	Fn      func(engine.EventData)
+	Options engine.HandlerOptions
 }
 
 type DOMNode struct {
@@ -55,7 +55,7 @@ func NewNodeRegistry() *NodeRegistry {
 	}
 }
 
-func (r *NodeRegistry) RegisterHandler(nodeID int, event string, fn func(core.EventData), opts core.HandlerOptions) {
+func (r *NodeRegistry) RegisterHandler(nodeID int, event string, fn func(engine.EventData), opts engine.HandlerOptions) {
 	n := r.nodes[nodeID]
 	if n == nil {
 		n = &DOMNode{ID: nodeID, Events: map[string]HandlerEntry{}}
@@ -71,10 +71,10 @@ func (r *NodeRegistry) RegisterHandler(nodeID int, event string, fn func(core.Ev
 }
 
 // Options returns the options of nodeID's handler for event.
-func (r *NodeRegistry) Options(nodeID int, event string) (core.HandlerOptions, bool) {
+func (r *NodeRegistry) Options(nodeID int, event string) (engine.HandlerOptions, bool) {
 	n := r.nodes[nodeID]
 	if n == nil {
-		return core.HandlerOptions{}, false
+		return engine.HandlerOptions{}, false
 	}
 	e, ok := n.Events[event]
 	return e.Options, ok
@@ -114,7 +114,7 @@ func EventCapture(event string) bool {
 	return nonBubbling[event]
 }
 
-func (r *NodeRegistry) Dispatch(nodeID int, event string, dataJSON string) (opts core.HandlerOptions, handled bool) {
+func (r *NodeRegistry) Dispatch(nodeID int, event string, dataJSON string) (opts engine.HandlerOptions, handled bool) {
 	n := r.nodes[nodeID]
 	if n == nil {
 		return
@@ -137,10 +137,10 @@ func (r *NodeRegistry) Dispatch(nodeID int, event string, dataJSON string) (opts
 
 	handled = true
 	opts = entry.Options
-	ev := core.NewEventDataJSON(event, nodeID, dataJSON, &call.ctl)
+	ev := engine.NewEventDataJSON(event, nodeID, dataJSON, &call.ctl)
 	call.fn, call.ev = entry.Fn, ev
 	runHandler(call, event, nodeID)
-	call.fn, call.ev = nil, core.EventData{} // keep neither alive in the pool
+	call.fn, call.ev = nil, engine.EventData{} // keep neither alive in the pool
 	r.calls = append(r.calls, call)
 
 	// Static options plus whatever the handler decided while running.
@@ -155,7 +155,7 @@ func (r *NodeRegistry) Dispatch(nodeID int, event string, dataJSON string) (opts
 			r.warnedPrevent = map[string]bool{}
 		}
 		r.warnedPrevent[event] = true
-		core.Log(core.LogWarn, "e.PreventDefault() has no effect in worker mode; use h.PreventDefault() or h.PreventDefaultWhen(...)", map[string]any{"event": event})
+		engine.Log(engine.LogWarn, "e.PreventDefault() has no effect in worker mode; use h.PreventDefault() or h.PreventDefaultWhen(...)", map[string]any{"event": event})
 	}
 	opts.PreventDefault = covered || pd
 	opts.StopPropagation = opts.StopPropagation || sp
@@ -166,9 +166,9 @@ func (r *NodeRegistry) Dispatch(nodeID int, event string, dataJSON string) (opts
 // collects its decisions; Dispatch reuses them, as a stack, since a handler
 // can dispatch another event (a focus() inside a click handler).
 type handlerCall struct {
-	ctl core.EventControl
-	fn  func(core.EventData)
-	ev  core.EventData
+	ctl engine.EventControl
+	fn  func(engine.EventData)
+	ev  engine.EventData
 }
 
 func (c *handlerCall) run() { c.fn(c.ev) }
@@ -183,12 +183,12 @@ func (c *handlerCall) run() { c.fn(c.ev) }
 // recovery is a deferred call with arguments.
 func runHandler(c *handlerCall, event string, nodeID int) {
 	defer recoverHandler(event, nodeID)
-	core.Batch(c.run)
+	engine.Batch(c.run)
 }
 
 func recoverHandler(event string, nodeID int) {
 	if rec := recover(); rec != nil {
-		core.Log(core.LogRecoverEventHandler, "panic in event handler", core.PanicFields(rec, map[string]any{
+		engine.Log(engine.LogRecoverEventHandler, "panic in event handler", engine.PanicFields(rec, map[string]any{
 			"event":  event,
 			"nodeId": nodeID,
 		}))
@@ -201,7 +201,7 @@ func recoverHandler(event string, nodeID int) {
 // instead of true, as "flags" or "flags\nspec" (flags: 1 prevent default, 2
 // stop propagation, 4 select on focus), so the runtime can apply them itself
 // before Go runs: it must, when Go runs in a worker (#158).
-func listen(nodeID int, event string, on bool, opts core.HandlerOptions) core.Mutation {
+func listen(nodeID int, event string, on bool, opts engine.HandlerOptions) engine.Mutation {
 	var v any = on
 	if on {
 		flags := 0
@@ -220,18 +220,18 @@ func listen(nodeID int, event string, on bool, opts core.HandlerOptions) core.Mu
 			v = strconv.Itoa(flags)
 		}
 	}
-	return core.Mutation{Type: core.MutListen, NodeID: nodeID, Key: event, Value: v}
+	return engine.Mutation{Type: engine.MutListen, NodeID: nodeID, Key: event, Value: v}
 }
 
 // listenChanged reports whether the runtime must be told about hd on id: it
 // is new there, or its options changed.
-func (r *NodeRegistry) listenChanged(id int, hd core.Handler) bool {
+func (r *NodeRegistry) listenChanged(id int, hd engine.Handler) bool {
 	old, ok := r.Options(id, hd.Event)
 	return !ok || old != hd.Options
 }
 
 // registerHandlers registers an element's handlers and tells the runtime.
-func (r *DOMRenderer) registerHandlers(id int, handlers []core.Handler) {
+func (r *DOMRenderer) registerHandlers(id int, handlers []engine.Handler) {
 	for _, hd := range handlers {
 		if r.Registry.listenChanged(id, hd) {
 			*r.muts = append(*r.muts, listen(id, hd.Event, true, hd.Options))
@@ -249,7 +249,7 @@ const (
 )
 
 // DispatchBits packs a Dispatch result for the runtime.
-func DispatchBits(opts core.HandlerOptions, handled bool) int {
+func DispatchBits(opts engine.HandlerOptions, handled bool) int {
 	if !handled {
 		return 0
 	}

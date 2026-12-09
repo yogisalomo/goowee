@@ -4,7 +4,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 type Env int
@@ -16,20 +16,20 @@ const (
 
 type RenderContext struct {
 	Env   Env
-	stack []*core.ComponentFrame
+	stack []*engine.ComponentFrame
 }
 
 func NewRenderContext(env Env) *RenderContext {
 	return &RenderContext{Env: env}
 }
 
-func (c *RenderContext) push() *core.ComponentFrame {
+func (c *RenderContext) push() *engine.ComponentFrame {
 	parent := c.currentFrame()
 	path := "/"
 	if parent != nil {
 		path = parent.Path + "/" + itoa(len(parent.Children))
 	}
-	node := &core.ComponentFrame{Path: path, Parent: parent}
+	node := &engine.ComponentFrame{Path: path, Parent: parent}
 	if parent != nil {
 		parent.Children = append(parent.Children, node)
 	}
@@ -43,7 +43,7 @@ func (c *RenderContext) pop() {
 	}
 }
 
-func (c *RenderContext) currentFrame() *core.ComponentFrame {
+func (c *RenderContext) currentFrame() *engine.ComponentFrame {
 	if len(c.stack) == 0 {
 		return nil
 	}
@@ -99,9 +99,9 @@ func activeContext() *RenderContext {
 	return defaultContext
 }
 
-func PushComponent() *core.ComponentFrame {
+func PushComponent() *engine.ComponentFrame {
 	if untracked() {
-		return &core.ComponentFrame{Path: "/"} // a throwaway: the server tracks nothing
+		return &engine.ComponentFrame{Path: "/"} // a throwaway: the server tracks nothing
 	}
 	return activeContext().push()
 }
@@ -118,21 +118,21 @@ func PopComponent() {
 // scope's render function, or an error boundary's subtree. It is linked into
 // the current frame's Children, so disposing an enclosing frame tree reaches
 // it. Pop it with PopComponent.
-func PushOwner() *core.ComponentFrame { return activeContext().push() }
+func PushOwner() *engine.ComponentFrame { return activeContext().push() }
 
 // NewOwner creates an owner frame under parent without linking it into
 // parent.Children (a scope re-render replaces its owner every time; linking
 // would grow the parent's list forever). Enter it with PushFrame.
-func NewOwner(parent *core.ComponentFrame) *core.ComponentFrame {
+func NewOwner(parent *engine.ComponentFrame) *engine.ComponentFrame {
 	path := "/"
 	if parent != nil {
 		path = parent.Path
 	}
-	return &core.ComponentFrame{Path: path, Parent: parent}
+	return &engine.ComponentFrame{Path: path, Parent: parent}
 }
 
 // PushFrame makes an existing frame current; pop it with PopComponent.
-func PushFrame(f *core.ComponentFrame) {
+func PushFrame(f *engine.ComponentFrame) {
 	c := activeContext()
 	c.stack = append(c.stack, f)
 }
@@ -145,7 +145,7 @@ func RestoreFrameStack(depth int) {
 	}
 }
 
-func CurrentComponent() *core.ComponentFrame {
+func CurrentComponent() *engine.ComponentFrame {
 	return activeContext().currentFrame()
 }
 
@@ -194,12 +194,12 @@ func itoa(n int) string {
 }
 
 func init() {
-	core.RegisterDisposer = func(fn func()) {
+	engine.RegisterDisposer = func(fn func()) {
 		if f := CurrentComponent(); f != nil {
 			f.Disposers = append(f.Disposers, fn)
 		}
 	}
-	core.CurrentComponentPath = func() string {
+	engine.CurrentComponentPath = func() string {
 		if f := CurrentComponent(); f != nil {
 			return f.Path
 		}

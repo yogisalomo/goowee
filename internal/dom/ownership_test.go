@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // tree renders the fake DOM under id as tag(children…), skipping scope anchors.
@@ -30,7 +30,7 @@ func (d *fakeDOM) tree(id int) string {
 	return n.Tag + "(" + strings.Join(kids, " ") + ")"
 }
 
-func mount(t *testing.T, n core.Node) (*DOMRenderer, *fakeDOM) {
+func mount(t *testing.T, n engine.Node) (*DOMRenderer, *fakeDOM) {
 	t.Helper()
 	r := New()
 	d := newFakeDOM()
@@ -48,8 +48,8 @@ func flush(r *DOMRenderer, d *fakeDOM) {
 // #58: Textf inside a re-rendering scope used to leave its Computed subscribed
 // to b forever — one more subscriber per re-render.
 func TestTextfInReRenderingScopeDoesNotLeak(t *testing.T) {
-	a, b := core.NewSignal(0), core.NewSignal(0)
-	r, d := mount(t, h.Div(hooks.UseScope(func() core.Node {
+	a, b := engine.NewSignal(0), engine.NewSignal(0)
+	r, d := mount(t, h.Div(hooks.UseScope(func() engine.Node {
 		_ = a.Get()
 		return h.P(h.Textf("b=%d", b))
 	}, a)))
@@ -66,14 +66,14 @@ func TestTextfInReRenderingScopeDoesNotLeak(t *testing.T) {
 // re-render disposes the previous render's Watch/OnMount, and removing the
 // scope disposes the current one.
 func TestHooksInScopeRenderAreOwnedByTheRender(t *testing.T) {
-	branch := core.NewSignal(0)
-	src := core.NewSignal(0)
+	branch := engine.NewSignal(0)
+	src := engine.NewSignal(0)
 	watchRuns, cleanups, active := 0, 0, 0
-	show := core.NewSignal(true)
-	r, d := mount(t, h.Div(h.Show(show, func() core.Node {
-		return hooks.UseScope(func() core.Node {
+	show := engine.NewSignal(true)
+	r, d := mount(t, h.Div(h.Show(show, func() engine.Node {
+		return hooks.UseScope(func() engine.Node {
 			_ = branch.Get()
-			hooks.Watch([]core.SignalAccessor{src}, func() { watchRuns++ })
+			hooks.Watch([]engine.SignalAccessor{src}, func() { watchRuns++ })
 			hooks.OnMount(func() func() { active++; return func() { active--; cleanups++ } })
 			return h.Span()
 		}, branch)
@@ -100,13 +100,13 @@ func TestHooksInScopeRenderAreOwnedByTheRender(t *testing.T) {
 // remounted whenever the list changed (the nested scope was rebuilt), and the
 // rebuilt scope remembered the wrong parent.
 func TestNestedScopeIsAdoptedNotRebuilt(t *testing.T) {
-	items := core.NewSignal([]int{1, 2})
-	show := core.NewSignal(true)
+	items := engine.NewSignal([]int{1, 2})
+	show := engine.NewSignal(true)
 	mounts := 0
-	inner := func() core.Node {
-		return core.Component("Inner", func() core.Node { mounts++; return h.Span(h.Text("in")) })
+	inner := func() engine.Node {
+		return engine.Component("Inner", func() engine.Node { mounts++; return h.Span(h.Text("in")) })
 	}
-	r, d := mount(t, h.Ul(h.For(items, func(i int) int { return i }, func(i int) core.Node {
+	r, d := mount(t, h.Ul(h.For(items, func(i int) int { return i }, func(i int) engine.Node {
 		return h.Li(h.Show(show, inner))
 	})))
 	items.Set([]int{1, 2, 3})
@@ -126,9 +126,9 @@ func TestNestedScopeIsAdoptedNotRebuilt(t *testing.T) {
 // #83: content a scope renders as several roots is placed before the scope's
 // following siblings.
 func TestMultiRootScopeContentKeepsSiblingOrder(t *testing.T) {
-	items := core.NewSignal([]string{"a"})
+	items := engine.NewSignal([]string{"a"})
 	r, d := mount(t, h.Ul(
-		h.For(items, func(s string) string { return s }, func(s string) core.Node { return h.Li(h.Text(s)) }),
+		h.For(items, func(s string) string { return s }, func(s string) engine.Node { return h.Li(h.Text(s)) }),
 		h.P(h.Text("footer")),
 	))
 	items.Set([]string{"a", "b"})
@@ -137,9 +137,9 @@ func TestMultiRootScopeContentKeepsSiblingOrder(t *testing.T) {
 		t.Fatalf("appended row must precede the footer\n got %s\nwant %s", got, want)
 	}
 
-	cond := core.NewSignal(false)
+	cond := engine.NewSignal(false)
 	r2, d2 := mount(t, h.Div(
-		h.Show(cond, func() core.Node { return h.Fragment(h.Span(h.Text("1")), h.B(h.Text("2"))) }),
+		h.Show(cond, func() engine.Node { return h.Fragment(h.Span(h.Text("1")), h.B(h.Text("2"))) }),
 		h.P(h.Text("after")),
 	))
 	cond.Set(true)
@@ -157,13 +157,13 @@ func TestMultiRootScopeContentKeepsSiblingOrder(t *testing.T) {
 // #83: a scope child replaced by an element (positional diff) used to render
 // nothing at all.
 func TestScopeReplacedByElementRenders(t *testing.T) {
-	flip := core.NewSignal(false)
-	inner := core.NewSignal(true)
-	r, d := mount(t, h.Div(hooks.UseScope(func() core.Node {
+	flip := engine.NewSignal(false)
+	inner := engine.NewSignal(true)
+	r, d := mount(t, h.Div(hooks.UseScope(func() engine.Node {
 		if flip.Get() {
 			return h.Section(h.B(h.Text("elem")))
 		}
-		return h.Section(h.Show(inner, func() core.Node { return h.I(h.Text("scoped")) }))
+		return h.Section(h.Show(inner, func() engine.Node { return h.I(h.Text("scoped")) }))
 	}, flip)))
 	flip.Set(true)
 	flush(r, d)
@@ -179,11 +179,11 @@ func TestScopeReplacedByElementRenders(t *testing.T) {
 // trailing sibling always leave exactly head, the rows in order, tail.
 func TestKeyedListBetweenSiblingsProperty(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
-	items := core.NewSignal([]int{})
-	list := h.For(items, func(i int) int { return i }, func(i int) core.Node {
+	items := engine.NewSignal([]int{})
+	list := h.For(items, func(i int) int { return i }, func(i int) engine.Node {
 		return h.Li(h.Text(fmt.Sprint(i)))
-	}).(*core.ScopeNode)
-	head, tail := h.Li(h.Text("head")), h.Li(h.Text("tail"))
+	}).(*engine.ScopeNode)
+	head, tail := h.Li(h.Text("head")).(*engine.ElementNode), h.Li(h.Text("tail")).(*engine.ElementNode)
 	r, d := mount(t, h.Ul(head, list, tail))
 	ul := d.nodes[0].Children[0]
 	for step := 0; step < 400; step++ {
@@ -192,9 +192,9 @@ func TestKeyedListBetweenSiblingsProperty(t *testing.T) {
 		flush(r, d)
 
 		want := []int{head.ID}
-		if frag, ok := list.Prev.(*core.FragmentNode); ok {
+		if frag, ok := list.Prev.(*engine.FragmentNode); ok {
 			for i, row := range frag.Children {
-				el := row.(*core.ElementNode)
+				el := row.(*engine.ElementNode)
 				if el.Key != perm[i] {
 					t.Fatalf("step %d: row %d has key %v, want %d", step, i, el.Key, perm[i])
 				}
@@ -217,17 +217,17 @@ func TestKeyedListBetweenSiblingsProperty(t *testing.T) {
 // #61: an ErrorBoundary whose child panicked must release everything that
 // mounted before the panic.
 func TestErrorBoundaryReleasesPartialMount(t *testing.T) {
-	g := core.NewSignal("x")
+	g := engine.NewSignal("x")
 	mounted, cleaned := 0, 0
-	sib := core.Component("Sib", func() core.Node {
+	sib := engine.Component("Sib", func() engine.Node {
 		hooks.OnMount(func() func() { mounted++; return func() { cleaned++ } })
-		return h.Span(h.TextS(g), h.Show(core.NewSignal(true), func() core.Node { return h.I() }))
+		return h.Span(h.TextS(g), h.Show(engine.NewSignal(true), func() engine.Node { return h.I() }))
 	})
-	bad := core.Component("Bad", func() core.Node { panic("boom") })
-	show := core.NewSignal(true)
-	r, d := mount(t, h.Div(hooks.UseScope(func() core.Node {
+	bad := engine.Component("Bad", func() engine.Node { panic("boom") })
+	show := engine.NewSignal(true)
+	r, d := mount(t, h.Div(hooks.UseScope(func() engine.Node {
 		if show.Get() {
-			return h.ErrorBoundary(func(any) core.Node { return h.P(h.Text("fallback")) }, h.Div(sib, bad))
+			return h.ErrorBoundary(func(any) engine.Node { return h.P(h.Text("fallback")) }, h.Div(sib, bad))
 		}
 		return h.Span()
 	}, show)))
@@ -250,11 +250,11 @@ func TestErrorBoundaryReleasesPartialMount(t *testing.T) {
 // #61: a panic while a boundary's child re-renders swaps to the fallback and
 // releases the partial work (it used to leave a half-diffed subtree).
 func TestErrorBoundaryUpdatePanicShowsFallback(t *testing.T) {
-	mode := core.NewSignal(0)
-	r, d := mount(t, h.Div(hooks.UseScope(func() core.Node {
+	mode := engine.NewSignal(0)
+	r, d := mount(t, h.Div(hooks.UseScope(func() engine.Node {
 		m := mode.Get()
-		return h.ErrorBoundary(func(any) core.Node { return h.P(h.Text("fallback")) },
-			h.Section(core.Component(fmt.Sprintf("C%d", m), func() core.Node {
+		return h.ErrorBoundary(func(any) engine.Node { return h.P(h.Text("fallback")) },
+			h.Section(engine.Component(fmt.Sprintf("C%d", m), func() engine.Node {
 				if m == 1 {
 					panic("update boom")
 				}
@@ -279,7 +279,7 @@ func TestRawHydratesAsDiv(t *testing.T) {
 	r.SetHydrating(true)
 	muts, _ := r.Render(h.Section(h.Raw("<b>hi</b>")))
 	for _, m := range muts {
-		if m.Type == core.MutHydrate && m.NodeID == 2 && m.Val() != "div" {
+		if m.Type == engine.MutHydrate && m.NodeID == 2 && m.Val() != "div" {
 			t.Fatalf("raw node claimed as %v, want div", m.Val())
 		}
 	}
@@ -288,12 +288,12 @@ func TestRawHydratesAsDiv(t *testing.T) {
 // #105: RawS replaces the wrapper div's content in place when its signal
 // changes: one innerHTML write on the same node, nothing recreated.
 func TestRawSUpdatesContentInPlace(t *testing.T) {
-	body := core.NewSignal("<b>pending</b>")
+	body := engine.NewSignal("<b>pending</b>")
 	r := New()
 	muts, _ := renderFx(r, h.Section(h.RawS(body)))
 	rawID := 0
 	for _, m := range muts {
-		if m.Type == core.MutSetProperty && m.Key == "innerHTML" {
+		if m.Type == engine.MutSetProperty && m.Key == "innerHTML" {
 			if m.Val() != "<b>pending</b>" {
 				t.Fatalf("initial innerHTML %v", m.Val())
 			}
@@ -305,7 +305,7 @@ func TestRawSUpdatesContentInPlace(t *testing.T) {
 	}
 	body.Set("<b>approved</b>")
 	muts = flushFx(r)
-	if len(muts) != 1 || muts[0].Type != core.MutSetProperty || muts[0].NodeID != rawID ||
+	if len(muts) != 1 || muts[0].Type != engine.MutSetProperty || muts[0].NodeID != rawID ||
 		muts[0].Key != "innerHTML" || muts[0].Val() != "<b>approved</b>" {
 		t.Fatalf("update: got %v, want one innerHTML write on node %d", muts, rawID)
 	}
@@ -318,15 +318,15 @@ func TestClearingAListRemovesOnlyRowRoots(t *testing.T) {
 	for i := range xs {
 		xs[i] = i
 	}
-	items := core.NewSignal(xs)
-	r, d := mount(t, h.Ul(h.For(items, func(i int) int { return i }, func(i int) core.Node {
+	items := engine.NewSignal(xs)
+	r, d := mount(t, h.Ul(h.For(items, func(i int) int { return i }, func(i int) engine.Node {
 		return h.Li(h.Span(h.Text("a")), h.Span(h.Text("b")))
 	})))
 	items.Set(nil)
 	muts := r.Scheduler.Flush()
 	removes := 0
 	for _, m := range muts {
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			removes++
 		}
 	}
@@ -342,16 +342,16 @@ func TestClearingAListRemovesOnlyRowRoots(t *testing.T) {
 // #71: portal content lives outside the removed subtree's DOM, so it is
 // removed explicitly.
 func TestRemovingASubtreeRemovesItsPortalContent(t *testing.T) {
-	show := core.NewSignal(true)
-	var modal *core.ElementNode
-	r, _ := mount(t, h.Div(h.Show(show, func() core.Node {
-		modal = h.Div(h.Text("modal"))
+	show := engine.NewSignal(true)
+	var modal *engine.ElementNode
+	r, _ := mount(t, h.Div(h.Show(show, func() engine.Node {
+		modal = h.Div(h.Text("modal")).(*engine.ElementNode)
 		return h.Section(h.Portal("#modal-root", modal))
 	})))
 	show.Set(false)
 	var removed []int
 	for _, m := range r.Scheduler.Flush() {
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			removed = append(removed, m.NodeID)
 		}
 	}

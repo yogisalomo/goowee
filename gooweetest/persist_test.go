@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/gooweetest"
 	. "github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/storage"
 )
 
@@ -80,14 +82,14 @@ func TestUsePersistInSessionStorage(t *testing.T) {
 func TestUsePersistIgnoresAValueThatDoesNotDecode(t *testing.T) {
 	var mu sync.Mutex
 	var warnings []string
-	core.SetLogSink(func(e core.LogEntry) {
+	engine.SetLogSink(func(e core.LogEntry) {
 		mu.Lock()
 		defer mu.Unlock()
 		if e.Kind == core.LogWarn {
 			warnings = append(warnings, fmt.Sprint(e.Message, " ", e.Fields["key"]))
 		}
 	})
-	defer core.SetLogSink(nil)
+	defer engine.SetLogSink(nil)
 
 	storage.Local.Set("count", `"seven"`)
 	count := core.NewSignal(1)

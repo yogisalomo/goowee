@@ -4,10 +4,12 @@ import (
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/devtools"
 	"github.com/yogisalomo/goowee/gooweetest"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/jsonlite"
 )
 
@@ -22,7 +24,7 @@ func TestSnapshotEncodesWithoutEncodingJSON(t *testing.T) {
 	})
 	gooweetest.Render(t, app)
 	devtools.SetRoot(app)
-	prev := core.JSONMarshaler()
+	prev := engine.JSONMarshaler()
 	core.UseJSON(nil)
 	defer core.UseJSON(prev)
 	snap := devtools.Snapshot()

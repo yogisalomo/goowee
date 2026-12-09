@@ -5,9 +5,9 @@ import (
 	goruntime "runtime"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/storage"
 )
 
@@ -26,15 +26,15 @@ func TestUsePersistLoadsAfterHydration(t *testing.T) {
 	skipWithoutStorage(t)
 	storage.Local.Set("n", "5")
 	defer storage.Local.Clear()
-	n := core.NewSignal(0)
+	n := engine.NewSignal(0)
 	r := New()
 	r.SetHydrating(true)
-	muts, _ := r.Render(core.Component("C", func() core.Node {
+	muts, _ := r.Render(engine.Component("C", func() engine.Node {
 		hooks.UsePersist(n, "n")
 		return h.P(h.Textf("%d", n))
 	}))
 	for _, m := range muts {
-		if m.Type != core.MutHydrate || fmt.Sprint(m.Val()) == "5" {
+		if m.Type != engine.MutHydrate || fmt.Sprint(m.Val()) == "5" {
 			t.Fatalf("hydration must only claim the server's nodes: %v %+v", m.Type, m)
 		}
 	}
@@ -45,7 +45,7 @@ func TestUsePersistLoadsAfterHydration(t *testing.T) {
 	got := r.Scheduler.Flush()
 	updated := false
 	for _, m := range got {
-		updated = updated || (m.Type == core.MutSetProperty && fmt.Sprint(m.Val()) == "5")
+		updated = updated || (m.Type == engine.MutSetProperty && fmt.Sprint(m.Val()) == "5")
 	}
 	if n.Get() != 5 || !updated {
 		t.Fatalf("after mount n=%d, mutations %+v", n.Get(), got)

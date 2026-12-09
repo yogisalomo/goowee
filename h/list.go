@@ -1,6 +1,9 @@
 package h
 
-import "github.com/yogisalomo/goowee/core"
+import (
+	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
+)
 
 // ForList renders a core.List, one row per item, and applies each change
 // the list records to its rows alone (#140): an Append mounts one row, an
@@ -32,7 +35,7 @@ func ForList[K comparable, T any](list *core.List[K, T], render func(item *core.
 		rows[k] = r
 		return r
 	}
-	sn := &core.ScopeNode{Deps: []core.SignalAccessor{list}}
+	sn := &engine.ScopeNode{Deps: []core.SignalAccessor{list}}
 	sn.Render = func() core.Node {
 		seen = list.Version()
 		items := list.Items()
@@ -50,9 +53,9 @@ func ForList[K comparable, T any](list *core.List[K, T], render func(item *core.
 			kids = append(kids, r.node)
 		}
 		rows = next
-		return &core.FragmentNode{Children: kids}
+		return &engine.FragmentNode{Children: kids}
 	}
-	sn.Patch = func(p core.ScopePatcher) bool {
+	sn.Patch = func(p engine.ScopePatcher) bool {
 		ops, ok := list.Changes(seen)
 		if !ok {
 			return false

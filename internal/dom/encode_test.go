@@ -7,7 +7,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 type celsius float64
@@ -29,7 +29,7 @@ var encodeSamples = []any{
 	[]any{}, []any{3, 9, "forward"}, // ref.Call arguments
 }
 
-func randomMutation(rng *rand.Rand) core.Mutation {
+func randomMutation(rng *rand.Rand) engine.Mutation {
 	str := func() string {
 		if rng.Intn(3) == 0 {
 			return ""
@@ -39,27 +39,27 @@ func randomMutation(rng *rand.Rand) core.Mutation {
 		}
 		return "k"
 	}
-	return core.Mutation{
-		Type:    core.MutationType(rng.Intn(11)),
+	return engine.Mutation{
+		Type:    engine.MutationType(rng.Intn(11)),
 		NodeID:  rng.Intn(1 << 20),
 		Key:     str(),
 		Value:   encodeSamples[rng.Intn(len(encodeSamples))],
 		ChildID: rng.Intn(3) * rng.Intn(1<<16),
 		RefID:   rng.Intn(3) * rng.Intn(1<<16),
-		NS:      []string{"", core.SVGNamespace}[rng.Intn(2)],
+		NS:      []string{"", engine.SVGNamespace}[rng.Intn(2)],
 	}
 }
 
 // The hand-written encoder must produce exactly what json.Marshal does — the
 // runtime parses it as JSON, and json.Marshal was the encoder before.
 // Host builds always link encoding/json for values the encoder doesn't write
-// itself; in the browser an app links it the same way (core.UseJSON).
-func init() { core.UseJSON(json.Marshal) }
+// itself; in the browser an app links it the same way (engine.UseJSON).
+func init() { engine.UseJSON(json.Marshal) }
 
 func TestEncodeBatchMatchesEncodingJSON(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	for i := 0; i < 2000; i++ {
-		batch := make([]core.Mutation, rng.Intn(8))
+		batch := make([]engine.Mutation, rng.Intn(8))
 		for j := range batch {
 			batch[j] = randomMutation(rng)
 		}
@@ -75,7 +75,7 @@ func TestEncodeBatchMatchesEncodingJSON(t *testing.T) {
 }
 
 func TestEncodeBatchEmpty(t *testing.T) {
-	for _, batch := range [][]core.Mutation{nil, {}} {
+	for _, batch := range [][]engine.Mutation{nil, {}} {
 		if got, _ := EncodeBatch(batch); string(got) != "[]" {
 			t.Fatalf("EncodeBatch(%v) = %s, want []", batch, got)
 		}
@@ -84,11 +84,11 @@ func TestEncodeBatchEmpty(t *testing.T) {
 
 // A dropped mutation leaves no stray comma, wherever it sits in the batch.
 func TestEncodeBatchDropsWithoutStrayCommas(t *testing.T) {
-	ok := core.Mutation{Type: core.MutSetAttribute, NodeID: 1, Key: "x", Value: "1"}
-	bad := core.Mutation{Type: core.MutSetProperty, NodeID: 2, Key: "y", Value: math.NaN()}
-	for _, batch := range [][]core.Mutation{{bad, ok}, {ok, bad}, {bad, bad}, {ok, bad, ok}, {bad, ok, bad}} {
+	ok := engine.Mutation{Type: engine.MutSetAttribute, NodeID: 1, Key: "x", Value: "1"}
+	bad := engine.Mutation{Type: engine.MutSetProperty, NodeID: 2, Key: "y", Value: math.NaN()}
+	for _, batch := range [][]engine.Mutation{{bad, ok}, {ok, bad}, {bad, bad}, {ok, bad, ok}, {bad, ok, bad}} {
 		data, dropped := EncodeBatch(batch)
-		var kept []core.Mutation
+		var kept []engine.Mutation
 		for _, m := range batch {
 			if m.NodeID == 1 {
 				kept = append(kept, m)

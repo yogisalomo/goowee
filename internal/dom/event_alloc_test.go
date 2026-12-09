@@ -5,8 +5,8 @@ package dom
 import (
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // #135: delivering a pointermove to one handler that reads its position and
@@ -16,7 +16,7 @@ func TestAllocBudgetPointerMove(t *testing.T) {
 	r := New()
 	var x, y float64
 	var kind string
-	r.Render(h.Div(h.On("pointermove", func(e core.EventData) {
+	r.Render(h.Div(h.On("pointermove", func(e engine.EventData) {
 		x, y, kind = e.ClientX(), e.ClientY(), e.PointerType()
 	})))
 	r.Scheduler.Flush()
@@ -39,9 +39,9 @@ func TestAllocBudgetPointerMove(t *testing.T) {
 // A handler that keeps its EventData can't decide for a later event.
 func TestStaleEventDataCantPreventALaterEvent(t *testing.T) {
 	r := New()
-	var kept core.EventData
+	var kept engine.EventData
 	calls := 0
-	r.Render(h.Div(h.On("click", func(e core.EventData) {
+	r.Render(h.Div(h.On("click", func(e engine.EventData) {
 		calls++
 		if calls == 1 {
 			kept = e

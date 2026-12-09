@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // Kind is a parsed node's type.
@@ -164,12 +164,12 @@ func tagEnd(html string, i int) int {
 // Claim runs muts' Hydrate mutations against the server markup html, in
 // order, and returns what each node id claimed and every mismatch, worded as
 // the runtime words them. Other mutation types are ignored.
-func Claim(html string, muts []core.Mutation) (claimed map[int]*Node, mismatches []string) {
+func Claim(html string, muts []engine.Mutation) (claimed map[int]*Node, mismatches []string) {
 	root := Parse(html)
 	claimed = map[int]*Node{}
 	last, skip := root, false
 	for _, m := range muts {
-		if m.Type != core.MutHydrate {
+		if m.Type != engine.MutHydrate {
 			continue
 		}
 		want, _ := m.Val().(string)

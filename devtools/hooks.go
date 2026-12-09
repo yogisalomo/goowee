@@ -1,13 +1,15 @@
 package devtools
 
-import "github.com/yogisalomo/goowee/core"
+import (
+	"github.com/yogisalomo/goowee/internal/engine"
+)
 
 func init() {
-	core.RegisterSignalHook = RegisterSignal
-	core.NameSignalHook = NameSignal
+	engine.RegisterSignalHook = RegisterSignal
+	engine.NameSignalHook = NameSignal
 }
 
 // wireHooks connects devtools to core after Enable so InspectID resolves.
 func wireHooks() {
-	core.SetSignalInspectID(SignalID)
+	engine.SetSignalInspectID(SignalID)
 }

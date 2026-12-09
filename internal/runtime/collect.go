@@ -1,45 +1,47 @@
 package runtime
 
-import "github.com/yogisalomo/goowee/core"
+import (
+	"github.com/yogisalomo/goowee/internal/engine"
+)
 
-func CollectIDs(n core.Node) []int {
+func CollectIDs(n engine.Node) []int {
 	var ids []int
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v.ID > 0 {
 			ids = append(ids, v.ID)
 		}
 		for _, child := range v.Children {
 			ids = append(ids, CollectIDs(child)...)
 		}
-	case *core.TextNode:
+	case *engine.TextNode:
 		if v.ID > 0 {
 			ids = append(ids, v.ID)
 		}
-	case *core.RawNode:
+	case *engine.RawNode:
 		if v.ID > 0 {
 			ids = append(ids, v.ID)
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		for _, child := range v.Children {
 			ids = append(ids, CollectIDs(child)...)
 		}
-	case *core.PortalNode:
+	case *engine.PortalNode:
 		for _, child := range v.Children {
 			ids = append(ids, CollectIDs(child)...)
 		}
 		if v.Anchor > 0 {
 			ids = append(ids, v.Anchor)
 		}
-	case *core.ErrorBoundaryNode:
+	case *engine.ErrorBoundaryNode:
 		if v.Prev != nil {
 			ids = append(ids, CollectIDs(v.Prev)...)
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v.Prev != nil {
 			ids = append(ids, CollectIDs(v.Prev)...)
 		}
-	case *core.ScopeNode:
+	case *engine.ScopeNode:
 		if v.Prev != nil {
 			ids = append(ids, CollectIDs(v.Prev)...)
 		}

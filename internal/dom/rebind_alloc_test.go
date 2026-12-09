@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // #137: a no-op re-render of 100 bound rows (nothing bound changed) costs
@@ -14,10 +14,10 @@ import (
 // unsubscribe, subscribe or mutation per row. Before #137 it took 1,834
 // allocations; today it is about 520, nearly all of it building the new rows.
 func TestAllocBudgetNoOpReRenderOfBoundRows(t *testing.T) {
-	tick := core.NewSignal(0)
-	labels := make([]*core.Signal[string], 100)
+	tick := engine.NewSignal(0)
+	labels := make([]*engine.Signal[string], 100)
 	for i := range labels {
-		labels[i] = core.NewSignal(fmt.Sprintf("row-%d", i))
+		labels[i] = engine.NewSignal(fmt.Sprintf("row-%d", i))
 	}
 	r := New()
 	renderFx(r, boundRows(100, tick, labels))

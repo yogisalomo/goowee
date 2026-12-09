@@ -3,14 +3,14 @@ package dom
 import (
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // #67: a handler decides preventDefault/stopPropagation per event.
 func TestHandlerDecidesPreventDefaultPerEvent(t *testing.T) {
 	r := New()
-	r.Render(h.Textarea(h.OnKeyDownE(func(e core.EventData) {
+	r.Render(h.Textarea(h.OnKeyDownE(func(e engine.EventData) {
 		if e.Key() == "Enter" && !e.ShiftKey() {
 			e.PreventDefault()
 			e.StopPropagation()
@@ -38,7 +38,7 @@ func TestNonBubblingEventsAreCaptured(t *testing.T) {
 	reg := NewNodeRegistry()
 	reg.OnNewEventType = func(ev string, capture bool) { got[ev] = capture }
 	for _, ev := range []string{"click", "invalid", "mouseenter", "load", "focus", "input", "scroll"} {
-		reg.RegisterHandler(1, ev, func(core.EventData) {}, core.HandlerOptions{})
+		reg.RegisterHandler(1, ev, func(engine.EventData) {}, engine.HandlerOptions{})
 	}
 	want := map[string]bool{"click": false, "input": false, "invalid": true, "mouseenter": true, "load": true, "focus": true, "scroll": true}
 	for ev, capture := range want {
@@ -51,8 +51,8 @@ func TestNonBubblingEventsAreCaptured(t *testing.T) {
 // #68: pointer, wheel, touch and keyboard data decode into typed accessors.
 func TestEventDataAccessors(t *testing.T) {
 	r := New()
-	var got core.EventData
-	r.Render(h.Div(h.On("any", func(e core.EventData) { got = e })))
+	var got engine.EventData
+	r.Render(h.Div(h.On("any", func(e engine.EventData) { got = e })))
 	r.Registry.Dispatch(1, "any", `{
 		"clientX": 10, "clientY": 20, "offsetX": 3, "offsetY": 4, "button": 2, "buttons": 3,
 		"pointerId": 7, "pointerType": "pen", "pressure": 0.5,
@@ -83,6 +83,6 @@ func TestEventDataAccessors(t *testing.T) {
 		t.Fatalf("changedTouches: %+v", ts)
 	}
 	// A hand-built EventData (tests, custom dispatch) tolerates control calls.
-	core.EventData{}.PreventDefault()
-	core.EventData{}.StopPropagation()
+	engine.EventData{}.PreventDefault()
+	engine.EventData{}.StopPropagation()
 }

@@ -3,13 +3,13 @@ package runtime
 import (
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 func TestCollectIDs(t *testing.T) {
-	el := &core.ElementNode{ID: 5, Tag: "div", Children: []core.Node{
-		&core.ElementNode{ID: 3, Tag: "span"},
-		&core.TextNode{ID: 7, Value: "hello"},
+	el := &engine.ElementNode{ID: 5, Tag: "div", Children: []engine.Node{
+		&engine.ElementNode{ID: 3, Tag: "span"},
+		&engine.TextNode{ID: 7, Value: "hello"},
 	}}
 	ids := CollectIDs(el)
 	if len(ids) != 3 {
@@ -21,8 +21,8 @@ func TestCollectIDs(t *testing.T) {
 }
 
 func TestCollectIDsFiltersZero(t *testing.T) {
-	el := &core.ElementNode{ID: 0, Tag: "div", Children: []core.Node{
-		&core.ElementNode{ID: 2, Tag: "span"},
+	el := &engine.ElementNode{ID: 0, Tag: "div", Children: []engine.Node{
+		&engine.ElementNode{ID: 2, Tag: "span"},
 	}}
 	ids := CollectIDs(el)
 	if len(ids) != 1 || ids[0] != 2 {
@@ -67,11 +67,11 @@ func TestComponentTreeNesting(t *testing.T) {
 // subscriptions otherwise, so there is nothing to dispose with the frame — and
 // reads are always current.
 func TestComputedRecomputesAndReleases(t *testing.T) {
-	a := core.NewSignal(1)
-	b := core.NewSignal(2)
+	a := engine.NewSignal(1)
+	b := engine.NewSignal(2)
 
 	PushComponent()
-	comp := core.Computed([]core.SignalAccessor{a, b}, func() int { return a.Get() + b.Get() })
+	comp := engine.Computed([]engine.SignalAccessor{a, b}, func() int { return a.Get() + b.Get() })
 	frame := CurrentComponent()
 	PopComponent()
 

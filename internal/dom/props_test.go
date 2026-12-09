@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // texts collects the current textContent of every text node, sorted.
@@ -19,13 +19,13 @@ type textDOM struct {
 
 func newTextDOM() *textDOM { return &textDOM{fakeDOM: newFakeDOM(), text: map[int]string{}} }
 
-func (d *textDOM) apply(muts []core.Mutation) {
+func (d *textDOM) apply(muts []engine.Mutation) {
 	d.fakeDOM.apply(muts)
 	for _, m := range muts {
 		switch {
-		case m.Type == core.MutSetProperty && m.Key == "textContent":
+		case m.Type == engine.MutSetProperty && m.Key == "textContent":
 			d.text[m.NodeID] = fmt.Sprint(m.Val())
-		case m.Type == core.MutRemoveNode:
+		case m.Type == engine.MutRemoveNode:
 			delete(d.text, m.NodeID)
 		}
 	}
@@ -42,7 +42,7 @@ func (d *textDOM) texts() string {
 	return strings.Join(out, "|")
 }
 
-func mountText(t *testing.T, n core.Node) (*DOMRenderer, *textDOM) {
+func mountText(t *testing.T, n engine.Node) (*DOMRenderer, *textDOM) {
 	t.Helper()
 	r := New()
 	d := newTextDOM()
@@ -60,18 +60,18 @@ func flushText(r *DOMRenderer, d *textDOM) {
 // #57: a ComponentWithProps kept across a parent re-render receives the new
 // props through its signal — new data, same state.
 func TestComponentWithPropsUpdatesInPlace(t *testing.T) {
-	sel := core.NewSignal("alice")
+	sel := engine.NewSignal("alice")
 	setups := 0
 	var bump func(int)
-	card := func(name string) core.Node {
-		return core.ComponentWithProps("Card", name, func(p *core.Signal[string]) core.Node {
+	card := func(name string) engine.Node {
+		return engine.ComponentWithProps("Card", name, func(p *engine.Signal[string]) engine.Node {
 			setups++
 			clicks, setClicks := hooks.UseState(0)
 			bump = setClicks
 			return h.P(h.Textf("Hello %s (%d)", p, clicks))
 		})
 	}
-	r, d := mountText(t, h.Div(hooks.UseScope(func() core.Node { return card(sel.Get()) }, sel)))
+	r, d := mountText(t, h.Div(hooks.UseScope(func() engine.Node { return card(sel.Get()) }, sel)))
 	bump(3)
 	flushText(r, d)
 	sel.Set("bob")
@@ -87,13 +87,13 @@ func TestComponentWithPropsUpdatesInPlace(t *testing.T) {
 // #57: a different key is a different component, even in a positional diff —
 // the React key idiom for "remount when this value changes".
 func TestKeyedComponentRemountsOnKeyChange(t *testing.T) {
-	sel := core.NewSignal("alice")
-	card := func(name string) core.Node {
-		c := core.Component("Card", func() core.Node { return h.P(h.Text("Hello " + name)) })
-		core.SetKey(c, name)
+	sel := engine.NewSignal("alice")
+	card := func(name string) engine.Node {
+		c := engine.Component("Card", func() engine.Node { return h.P(h.Text("Hello " + name)) })
+		engine.SetKey(c, name)
 		return c
 	}
-	r, d := mountText(t, h.Div(hooks.UseScope(func() core.Node { return card(sel.Get()) }, sel)))
+	r, d := mountText(t, h.Div(hooks.UseScope(func() engine.Node { return card(sel.Get()) }, sel)))
 	sel.Set("bob")
 	flushText(r, d)
 	if got := d.texts(); got != "Hello bob" {
@@ -109,10 +109,10 @@ type todo struct {
 // #57: For with plain component rows used to keep showing an edited item's old
 // data; the changed row is now remounted, the others are untouched.
 func TestForPlainComponentRowShowsEditedItem(t *testing.T) {
-	todos := core.NewSignal([]todo{{1, "buy milk"}, {2, "walk dog"}})
+	todos := engine.NewSignal([]todo{{1, "buy milk"}, {2, "walk dog"}})
 	setups := map[int]int{}
-	r, d := mountText(t, h.Ul(h.For(todos, func(t todo) int { return t.ID }, func(t todo) core.Node {
-		return core.Component("Row", func() core.Node {
+	r, d := mountText(t, h.Ul(h.For(todos, func(t todo) int { return t.ID }, func(t todo) engine.Node {
+		return engine.Component("Row", func() engine.Node {
 			setups[t.ID]++
 			return h.Li(h.Text(t.Title))
 		})
@@ -132,15 +132,15 @@ func TestForPlainComponentRowShowsEditedItem(t *testing.T) {
 
 // #57: a ComponentWithProps row keeps its state and gets the edited item.
 func TestForPropsRowKeepsStateAndGetsNewItem(t *testing.T) {
-	todos := core.NewSignal([]todo{{1, "buy milk"}})
+	todos := engine.NewSignal([]todo{{1, "buy milk"}})
 	setups := 0
 	var toggle func(bool)
-	r, d := mountText(t, h.Ul(h.For(todos, func(t todo) int { return t.ID }, func(t todo) core.Node {
-		return core.ComponentWithProps("Row", t, func(p *core.Signal[todo]) core.Node {
+	r, d := mountText(t, h.Ul(h.For(todos, func(t todo) int { return t.ID }, func(t todo) engine.Node {
+		return engine.ComponentWithProps("Row", t, func(p *engine.Signal[todo]) engine.Node {
 			setups++
 			open, setOpen := hooks.UseState(false)
 			toggle = setOpen
-			title := core.Computed([]core.SignalAccessor{p, open}, func() string {
+			title := engine.Computed([]engine.SignalAccessor{p, open}, func() string {
 				return fmt.Sprintf("%s open=%v", p.Get().Title, open.Get())
 			})
 			return h.Li(h.TextS(title))
@@ -157,9 +157,9 @@ func TestForPropsRowKeepsStateAndGetsNewItem(t *testing.T) {
 
 // #70: For renders only new or changed items; unchanged rows are reused as-is.
 func TestForRendersOnlyChangedRows(t *testing.T) {
-	items := core.NewSignal([]todo{{1, "a"}, {2, "b"}, {3, "c"}})
+	items := engine.NewSignal([]todo{{1, "a"}, {2, "b"}, {3, "c"}})
 	renders := 0
-	r, d := mountText(t, h.Ul(h.For(items, func(t todo) int { return t.ID }, func(t todo) core.Node {
+	r, d := mountText(t, h.Ul(h.For(items, func(t todo) int { return t.ID }, func(t todo) engine.Node {
 		renders++
 		return h.Li(h.Text(t.Title))
 	})))
@@ -188,18 +188,18 @@ func TestPreservedPlainComponentWarnsOnceInDevMode(t *testing.T) {
 	defer func() { devMode = prevDev }()
 	delete(warnedPreserved, "StaleCard")
 
-	var warns []core.LogEntry
-	core.SetLogSink(func(e core.LogEntry) {
-		if e.Kind == core.LogWarn {
+	var warns []engine.LogEntry
+	engine.SetLogSink(func(e engine.LogEntry) {
+		if e.Kind == engine.LogWarn {
 			warns = append(warns, e)
 		}
 	})
-	defer core.SetLogSink(nil)
+	defer engine.SetLogSink(nil)
 
-	sel := core.NewSignal(0)
-	r, d := mountText(t, h.Div(hooks.UseScope(func() core.Node {
+	sel := engine.NewSignal(0)
+	r, d := mountText(t, h.Div(hooks.UseScope(func() engine.Node {
 		v := sel.Get()
-		return core.Component("StaleCard", func() core.Node { return h.P(h.Text(fmt.Sprint(v))) })
+		return engine.Component("StaleCard", func() engine.Node { return h.P(h.Text(fmt.Sprint(v))) })
 	}, sel)))
 	sel.Set(1)
 	flushText(r, d)
@@ -261,24 +261,24 @@ func TestLISIsMaximalAndIncreasing(t *testing.T) {
 // ShowResource shows exactly one of loading / error / data.
 func TestShowResourceShowsOneStateAtATime(t *testing.T) {
 	res := &hooks.Resource[string]{
-		Data:    core.NewSignal(""),
-		Loading: core.NewSignal(true),
-		Err:     core.NewSignal[error](nil),
+		Data:    engine.NewSignal(""),
+		Loading: engine.NewSignal(true),
+		Err:     engine.NewSignal[error](nil),
 	}
 	r, d := mountText(t, h.Div(h.ShowResource(res,
-		func() core.Node { return h.P(h.Text("loading")) },
-		func(err error) core.Node { return h.P(h.Text("error: " + err.Error())) },
-		func(data *core.Signal[string]) core.Node { return h.P(h.TextS(data)) },
+		func() engine.Node { return h.P(h.Text("loading")) },
+		func(err error) engine.Node { return h.P(h.Text("error: " + err.Error())) },
+		func(data *engine.Signal[string]) engine.Node { return h.P(h.TextS(data)) },
 	)))
 	if got := d.texts(); got != "loading" {
 		t.Fatalf("while loading want only the loading view, got %q", got)
 	}
-	core.Batch(func() { res.Data.Set("hi"); res.Loading.Set(false) })
+	engine.Batch(func() { res.Data.Set("hi"); res.Loading.Set(false) })
 	flushText(r, d)
 	if got := d.texts(); got != "hi" {
 		t.Fatalf("want only the data view, got %q", got)
 	}
-	core.Batch(func() { res.Err.Set(fmt.Errorf("boom")) })
+	engine.Batch(func() { res.Err.Set(fmt.Errorf("boom")) })
 	flushText(r, d)
 	if got := d.texts(); got != "error: boom" {
 		t.Fatalf("want only the error view, got %q", got)

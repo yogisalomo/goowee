@@ -1,20 +1,26 @@
 package h
 
-import "github.com/yogisalomo/goowee/core"
+import (
+	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
+)
 
-type HandlerOption func(*core.HandlerOptions)
+// HandlerOption changes how a handler made by On (or OnClick, OnInput, …)
+// treats its event: PreventDefault, StopPropagation, PreventDefaultWhen and
+// SelectOnFocus make one.
+type HandlerOption struct{ apply func(*engine.HandlerOptions) }
 
 // PreventDefault always cancels the event's default action. To decide per
 // event, call e.PreventDefault() inside the handler instead.
 func PreventDefault() HandlerOption {
-	return func(o *core.HandlerOptions) { o.PreventDefault = true }
+	return HandlerOption{func(o *engine.HandlerOptions) { o.PreventDefault = true }}
 }
 
 // StopPropagation always stops the event from reaching ancestors' handlers
 // (handlers run innermost first). To decide per event, call
 // e.StopPropagation() inside the handler instead.
 func StopPropagation() HandlerOption {
-	return func(o *core.HandlerOptions) { o.StopPropagation = true }
+	return HandlerOption{func(o *engine.HandlerOptions) { o.StopPropagation = true }}
 }
 
 // PreventDefaultWhen cancels the event's default action when it matches f.
@@ -26,19 +32,21 @@ func StopPropagation() HandlerOption {
 //	Textarea(OnKeyDownE(send), PreventDefaultWhen(KeyIs("Enter").Without(core.ModShift)))
 //	Div(OnDragOver(over), PreventDefaultWhen(CarriesFiles()))     // accept file drops
 func PreventDefaultWhen(f core.EventFilter) HandlerOption {
-	return func(o *core.HandlerOptions) { o.PreventWhen = f }
+	return HandlerOption{func(o *engine.HandlerOptions) { o.PreventWhen = f }}
 }
 
 // PlainClick, KeyIs and CarriesFiles build the conditions for
 // PreventDefaultWhen; see core.EventFilter.
-func PlainClick() core.EventFilter          { return core.PlainClick() }
-func KeyIs(keys ...string) core.EventFilter { return core.KeyIs(keys...) }
-func CarriesFiles() core.EventFilter        { return core.CarriesFiles() }
+func PlainClick() core.EventFilter          { return engine.PlainClick() }
+func KeyIs(keys ...string) core.EventFilter { return engine.KeyIs(keys...) }
+func CarriesFiles() core.EventFilter        { return engine.CarriesFiles() }
 
 func On(event string, fn func(core.EventData), opts ...HandlerOption) core.Item {
-	h := core.Handler{Event: event, Fn: fn}
+	h := engine.Handler{Event: event, Fn: fn}
 	for _, o := range opts {
-		o(&h.Options)
+		if o.apply != nil {
+			o.apply(&h.Options)
+		}
 	}
 	return handlerItem{h}
 }
@@ -203,7 +211,7 @@ func OnFocusOut(fn func(), opts ...HandlerOption) core.Item {
 // SelectOnFocus returns a handler option that selects all text when the
 // element receives focus — a common UX pattern for input and textarea fields.
 func SelectOnFocus() HandlerOption {
-	return func(o *core.HandlerOptions) { o.SelectOnFocus = true }
+	return HandlerOption{func(o *engine.HandlerOptions) { o.SelectOnFocus = true }}
 }
 
 // OnMouseEnter / OnMouseLeave fire when the pointer enters or leaves the

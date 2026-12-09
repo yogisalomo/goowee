@@ -58,43 +58,18 @@ func UseEffect(deps []core.SignalAccessor, fn func() func()) {
 	})
 }
 
-// DisposeFrameTree disposes f and every frame below it, children first. Used
-// when a subtree is abandoned without a node tree to walk — an error boundary
-// discarding the part of its child that rendered before a panic.
-func DisposeFrameTree(f *core.ComponentFrame) {
-	if f == nil {
-		return
-	}
-	for _, c := range f.Children {
-		DisposeFrameTree(c)
-	}
-	f.Children = nil
-	RunFrameCleanup(f)
-}
-
-// RunFrameCleanup disposes a single frame's own resources: registered
-// disposers (signal subscriptions from Computed/Watch, scope teardowns) and
-// effect cleanups. It does not recurse into child frames — the renderer walks
-// the node tree when unmounting a subtree and cleans each component frame it
-// reaches, so recursing here would double-dispose.
-func RunFrameCleanup(frame *core.ComponentFrame) {
-	for _, disposer := range frame.Disposers {
-		disposer()
-	}
-	frame.Disposers = nil
-	for _, hook := range frame.Hooks {
-		if es, ok := hook.(*effectState); ok {
-			es.disposed = true
-			for _, unsub := range es.Unsubs {
-				if unsub != nil {
-					unsub()
-				}
-			}
-			es.Unsubs = nil
-			if es.Cleanup != nil {
-				es.Cleanup()
-				es.Cleanup = nil
-			}
+// DisposeHook stops the effect for good when its component unmounts: it
+// drops the subscriptions and runs the cleanup (engine.RunFrameCleanup).
+func (es *effectState) DisposeHook() {
+	es.disposed = true
+	for _, unsub := range es.Unsubs {
+		if unsub != nil {
+			unsub()
 		}
+	}
+	es.Unsubs = nil
+	if es.Cleanup != nil {
+		es.Cleanup()
+		es.Cleanup = nil
 	}
 }

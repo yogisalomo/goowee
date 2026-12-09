@@ -3,13 +3,13 @@ package dom
 import (
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
-func listens(muts []core.Mutation) []string {
+func listens(muts []engine.Mutation) []string {
 	var out []string
 	for _, m := range muts {
-		if m.Type == core.MutListen {
+		if m.Type == engine.MutListen {
 			s := "+"
 			if m.Val() != true {
 				s = "-"
@@ -23,20 +23,20 @@ func listens(muts []core.Mutation) []string {
 // #132: the runtime learns which nodes have handlers. A re-render that keeps
 // a handler sends nothing; one that adds or drops a handler says so.
 func TestListenFollowsHandlerChanges(t *testing.T) {
-	sig := core.NewSignal(0)
-	nop := func(core.EventData) {}
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
-			hs := []core.Handler{{Event: "click", Fn: nop}}
+	sig := engine.NewSignal(0)
+	nop := func(engine.EventData) {}
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
+			hs := []engine.Handler{{Event: "click", Fn: nop}}
 			switch sig.Get() {
 			case 1:
-				hs = append(hs, core.Handler{Event: "input", Fn: nop})
+				hs = append(hs, engine.Handler{Event: "input", Fn: nop})
 			case 2:
-				hs = []core.Handler{{Event: "input", Fn: nop}}
+				hs = []engine.Handler{{Event: "input", Fn: nop}}
 			}
-			return &core.ElementNode{Tag: "input", Handlers: hs}
+			return &engine.ElementNode{Tag: "input", Handlers: hs}
 		},
-		Deps: []core.SignalAccessor{sig},
+		Deps: []engine.SignalAccessor{sig},
 	}
 	r := New()
 	muts, _ := renderFx(r, scope)
@@ -71,14 +71,14 @@ func fmtList(s []string) string {
 }
 
 func TestDispatchBits(t *testing.T) {
-	if DispatchBits(core.HandlerOptions{PreventDefault: true}, false) != 0 {
+	if DispatchBits(engine.HandlerOptions{PreventDefault: true}, false) != 0 {
 		t.Fatal("unhandled must be 0")
 	}
-	got := DispatchBits(core.HandlerOptions{PreventDefault: true, StopPropagation: true, SelectOnFocus: true}, true)
+	got := DispatchBits(engine.HandlerOptions{PreventDefault: true, StopPropagation: true, SelectOnFocus: true}, true)
 	if got != 1|2|4|8 {
 		t.Fatalf("got %b", got)
 	}
-	if DispatchBits(core.HandlerOptions{}, true) != 1 {
+	if DispatchBits(engine.HandlerOptions{}, true) != 1 {
 		t.Fatal("handled alone must be 1")
 	}
 }
@@ -88,21 +88,21 @@ func TestDispatchBits(t *testing.T) {
 // a worker (#158).
 func TestListenCarriesOptions(t *testing.T) {
 	cases := []struct {
-		opts core.HandlerOptions
+		opts engine.HandlerOptions
 		want any
 	}{
-		{core.HandlerOptions{}, true},
-		{core.HandlerOptions{PreventDefault: true}, "1"},
-		{core.HandlerOptions{StopPropagation: true, SelectOnFocus: true}, "6"},
-		{core.HandlerOptions{PreventWhen: core.PlainClick()}, "0\nplain"},
-		{core.HandlerOptions{PreventDefault: true, PreventWhen: core.KeyIs("Enter").Without(core.ModShift)}, "1\nkey\n0\n4\nEnter"},
+		{engine.HandlerOptions{}, true},
+		{engine.HandlerOptions{PreventDefault: true}, "1"},
+		{engine.HandlerOptions{StopPropagation: true, SelectOnFocus: true}, "6"},
+		{engine.HandlerOptions{PreventWhen: engine.PlainClick()}, "0\nplain"},
+		{engine.HandlerOptions{PreventDefault: true, PreventWhen: engine.KeyIs("Enter").Without(engine.ModShift)}, "1\nkey\n0\n4\nEnter"},
 	}
 	for _, c := range cases {
 		if got := listen(1, "click", true, c.opts).Value; got != c.want {
 			t.Errorf("%+v: Listen value %#v, want %#v", c.opts, got, c.want)
 		}
 	}
-	if got := listen(1, "click", false, core.HandlerOptions{PreventDefault: true}).Value; got != false {
+	if got := listen(1, "click", false, engine.HandlerOptions{PreventDefault: true}).Value; got != false {
 		t.Errorf("removed handler: %#v, want false", got)
 	}
 }

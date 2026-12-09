@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/hooks"
 	"github.com/yogisalomo/goowee/internal/dom"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/router"
 )
 
@@ -67,15 +69,15 @@ func (d *fakeDOM) forget(id int) {
 	}
 }
 
-func (d *fakeDOM) apply(muts []core.Mutation) {
+func (d *fakeDOM) apply(muts []engine.Mutation) {
 	for _, m := range muts {
 		switch m.Type {
-		case core.MutCreateElement:
+		case engine.MutCreateElement:
 			d.nodes[m.NodeID] = &fnode{
 				id: m.NodeID, tag: m.Val().(string), parent: -1,
 				attrs: map[string]string{}, props: map[string]any{},
 			}
-		case core.MutHydrate:
+		case engine.MutHydrate:
 			// Claim a server-rendered node: keep it if present, else create
 			// (the JS-side fallback for a hydration miss).
 			if _, ok := d.nodes[m.NodeID]; !ok {
@@ -84,29 +86,29 @@ func (d *fakeDOM) apply(muts []core.Mutation) {
 					attrs: map[string]string{}, props: map[string]any{},
 				}
 			}
-		case core.MutRemoveNode:
+		case engine.MutRemoveNode:
 			// Go sends only a removed subtree's roots; forget the subtree.
 			d.detach(m.NodeID)
 			d.forget(m.NodeID)
-		case core.MutSetAttribute:
+		case engine.MutSetAttribute:
 			if n := d.nodes[m.NodeID]; n != nil {
 				n.attrs[m.Key] = toStr(m.Val())
 			}
-		case core.MutRemoveAttribute:
+		case engine.MutRemoveAttribute:
 			if n := d.nodes[m.NodeID]; n != nil {
 				delete(n.attrs, m.Key)
 			}
-		case core.MutSetProperty:
+		case engine.MutSetProperty:
 			if n := d.nodes[m.NodeID]; n != nil {
 				n.props[m.Key] = m.Val()
 			}
-		case core.MutAppendChild:
+		case engine.MutAppendChild:
 			p, c := d.nodes[m.NodeID], d.nodes[m.ChildID]
 			if p != nil && c != nil && c.parent == -1 { // mirror !child.parentNode
 				p.children = append(p.children, c.id)
 				c.parent = p.id
 			}
-		case core.MutInsertBefore:
+		case engine.MutInsertBefore:
 			// Like goowee.js: insert at the reference node's actual parent.
 			pid := m.NodeID
 			if ref := d.nodes[m.RefID]; m.RefID != 0 && ref != nil && ref.parent != -1 {
@@ -223,7 +225,7 @@ type harness struct {
 func mount(t *testing.T, n core.Node) *harness {
 	t.Helper()
 	r := dom.New()
-	core.SetActiveScheduler(r.Scheduler) // core.Schedule (a form's submit result) lands here
+	engine.SetActiveScheduler(r.Scheduler) // core.Schedule (a form's submit result) lands here
 	muts, _ := r.Render(n)
 	fd := newFakeDOM()
 	fd.apply(muts)
@@ -509,13 +511,13 @@ func TestOnMountCleanupHeadless(t *testing.T) {
 					mounted++
 					return func() { cleaned++ }
 				})
-				return &core.ElementNode{Tag: "div", Children: []core.Node{&core.TextNode{Value: "hi"}}}
+				return &engine.ElementNode{Tag: "div", Children: []core.Node{&engine.TextNode{Value: "hi"}}}
 			})
 		}
-		return &core.FragmentNode{}
+		return &engine.FragmentNode{}
 	}, show)
 
-	h := mount(t, &core.ElementNode{Tag: "main", Children: []core.Node{scope}})
+	h := mount(t, &engine.ElementNode{Tag: "main", Children: []core.Node{scope}})
 	if mounted != 1 || cleaned != 0 {
 		t.Fatalf("after mount want mounted=1 cleaned=0, got %d/%d", mounted, cleaned)
 	}
@@ -545,10 +547,10 @@ func TestStopwatchPageHeadless(t *testing.T) {
 		if show.Get() {
 			return stopwatchPage(testRouter())
 		}
-		return &core.FragmentNode{}
+		return &engine.FragmentNode{}
 	}, show)
 
-	h := mount(t, &core.ElementNode{Tag: "main", Children: []core.Node{scope}})
+	h := mount(t, &engine.ElementNode{Tag: "main", Children: []core.Node{scope}})
 
 	if !strings.Contains(h.dom.text(0), "off-loop timers") {
 		t.Fatalf("stopwatch lesson heading missing; tree = %q", h.dom.text(0))

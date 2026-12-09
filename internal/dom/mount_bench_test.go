@@ -4,12 +4,12 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
-func mountRows(n int) core.Node {
-	items := make([]core.Item, n)
+func mountRows(n int) engine.Node {
+	items := make([]engine.Item, n)
 	for i := range items {
 		items[i] = h.Li(h.Class("row"), h.Attr("data-id", strconv.Itoa(i)),
 			h.Span(h.Class("label"), h.Text("Row number "+strconv.Itoa(i))),
@@ -55,7 +55,7 @@ func TestRenderSizesMutationBuffer(t *testing.T) {
 		t.Errorf("plain tree: len %d cap %d, want 1602 with no spare beyond the estimate", len(muts), cap(muts))
 	}
 	inner := mountRows(100)
-	muts, _ = New().Render(core.Component("Rows", func() core.Node { return inner }))
+	muts, _ = New().Render(engine.Component("Rows", func() engine.Node { return inner }))
 	if cap(muts) > len(muts)+len(muts)/8 {
 		t.Errorf("component: len %d cap %d, the buffer grew by doubling", len(muts), cap(muts))
 	}

@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/internal/dom"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/hydratetest"
 	"github.com/yogisalomo/goowee/internal/runtime"
 	"github.com/yogisalomo/goowee/router"
@@ -16,8 +18,8 @@ import (
 // hydrateMuts is the client's hydrating render of page: the Hydrate
 // mutations it sends to claim the server's markup. Rendered under EnvServer
 // so component effects don't run (the stopwatch's ticker).
-func hydrateMuts(page func() core.Node) []core.Mutation {
-	var muts []core.Mutation
+func hydrateMuts(page func() core.Node) []engine.Mutation {
+	var muts []engine.Mutation
 	runtime.UseContext(runtime.NewRenderContext(runtime.EnvServer), func() {
 		r := dom.New()
 		r.SetHydrating(true)
@@ -48,7 +50,7 @@ func TestSSRHydrationParity(t *testing.T) {
 			muts := hydrateMuts(page)
 			claims := 0
 			for _, m := range muts {
-				if m.Type == core.MutHydrate {
+				if m.Type == engine.MutHydrate {
 					claims++
 				}
 			}
@@ -66,15 +68,15 @@ func TestSSRHydrationParity(t *testing.T) {
 // applyHydrating mimics the browser hydration path: a CreateElement whose id
 // already exists (a server-rendered node) is reused rather than recreated;
 // everything else applies normally (AppendChild only attaches detached nodes).
-func (d *fakeDOM) applyHydrating(muts []core.Mutation) (created int) {
+func (d *fakeDOM) applyHydrating(muts []engine.Mutation) (created int) {
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			if _, ok := d.nodes[m.NodeID]; ok {
 				continue // reuse the server node
 			}
 			created++
 		}
-		d.apply([]core.Mutation{m})
+		d.apply([]engine.Mutation{m})
 	}
 	return created
 }
@@ -93,7 +95,7 @@ func TestHydrationReusesServerNodesNoDuplicates(t *testing.T) {
 	}
 	for name, page := range pages {
 		t.Run(name, func(t *testing.T) {
-			var serverMuts []core.Mutation
+			var serverMuts []engine.Mutation
 			runtime.UseContext(runtime.NewRenderContext(runtime.EnvServer), func() {
 				serverMuts, _ = dom.New().Render(page())
 			})
@@ -102,7 +104,7 @@ func TestHydrationReusesServerNodesNoDuplicates(t *testing.T) {
 			nodesBefore := len(fd.nodes)
 			textBefore := fd.text(0)
 
-			var clientMuts []core.Mutation
+			var clientMuts []engine.Mutation
 			runtime.UseContext(runtime.NewRenderContext(runtime.EnvServer), func() {
 				clientMuts, _ = dom.New().Render(page())
 			})
@@ -165,13 +167,13 @@ func TestHydrateRenderEmitsOnlyClaims(t *testing.T) {
 		"home": homePage, "counter": func() core.Node { return counterPage(r) }, "form": func() core.Node { return formPage(r) }, "todos": func() core.Node { return todosPage(r) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			var serverMuts []core.Mutation
+			var serverMuts []engine.Mutation
 			runtime.UseContext(runtime.NewRenderContext(runtime.EnvServer), func() {
 				serverMuts, _ = dom.New().Render(page())
 			})
 			serverNodes := 0
 			for _, m := range serverMuts {
-				if m.Type == core.MutCreateElement {
+				if m.Type == engine.MutCreateElement {
 					serverNodes++
 				}
 			}
@@ -182,7 +184,7 @@ func TestHydrateRenderEmitsOnlyClaims(t *testing.T) {
 
 			r := dom.New()
 			r.SetHydrating(true)
-			var clientMuts []core.Mutation
+			var clientMuts []engine.Mutation
 			runtime.UseContext(runtime.NewRenderContext(runtime.EnvServer), func() {
 				clientMuts, _ = r.Render(page())
 			})
@@ -195,9 +197,9 @@ func TestHydrateRenderEmitsOnlyClaims(t *testing.T) {
 			claims := 0
 			for _, m := range clientMuts {
 				switch m.Type {
-				case core.MutHydrate:
+				case engine.MutHydrate:
 					claims++
-				case core.MutListen:
+				case engine.MutListen:
 				default:
 					t.Fatalf("hydrate render emitted %v (want only Hydrate and Listen): %+v", m.Type, m)
 				}
@@ -223,22 +225,22 @@ func TestHydrateRenderEmitsOnlyClaims(t *testing.T) {
 // differing server value. A plain (non-Dynamic) subtree trusts the server
 // value (the optimization). Simulates SSR "SERVER" vs client "CLIENT".
 func TestHydrateDynamicReappliesValues(t *testing.T) {
-	render := func(n core.Node, hydrate bool) []core.Mutation {
+	render := func(n core.Node, hydrate bool) []engine.Mutation {
 		r := dom.New()
 		if hydrate {
 			r.SetHydrating(true)
 		}
-		var muts []core.Mutation
+		var muts []engine.Mutation
 		runtime.UseContext(runtime.NewRenderContext(runtime.EnvServer), func() {
 			muts, _ = r.Render(n)
 		})
 		return muts
 	}
 	server := func() core.Node {
-		return &core.ElementNode{Tag: "span", Children: []core.Node{&core.TextNode{Value: "SERVER"}}}
+		return &engine.ElementNode{Tag: "span", Children: []core.Node{&engine.TextNode{Value: "SERVER"}}}
 	}
 	client := func(dyn bool) core.Node {
-		return &core.ElementNode{Tag: "span", Dynamic: dyn, Children: []core.Node{&core.TextNode{Value: "CLIENT"}}}
+		return &engine.ElementNode{Tag: "span", Dynamic: dyn, Children: []core.Node{&engine.TextNode{Value: "CLIENT"}}}
 	}
 
 	t.Run("dynamic: client value wins", func(t *testing.T) {
@@ -267,7 +269,7 @@ func TestHydrateDynamicReappliesValues(t *testing.T) {
 // interactive without a full client re-render.
 func TestHydrateStaysReactive(t *testing.T) {
 	rt := testRouter()
-	var serverMuts []core.Mutation
+	var serverMuts []engine.Mutation
 	runtime.UseContext(runtime.NewRenderContext(runtime.EnvServer), func() {
 		serverMuts, _ = dom.New().Render(counterPage(rt))
 	})
@@ -276,7 +278,7 @@ func TestHydrateStaysReactive(t *testing.T) {
 
 	r := dom.New()
 	r.SetHydrating(true)
-	var clientMuts []core.Mutation
+	var clientMuts []engine.Mutation
 	r.Render(counterPage(rt)) // hydrate; sets client ids == server ids (parity)
 	// (clientMuts unused; claims don't change fd)
 	_ = clientMuts

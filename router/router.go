@@ -6,7 +6,9 @@ import (
 	"sync"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 type Router struct {
@@ -189,7 +191,7 @@ func (r *Router) Forward() {
 // modifier key (cmd/ctrl/shift/alt) or a non-primary button is left to the
 // browser, so "open in new tab/window" keeps working. items add attributes
 // (Class, AriaCurrent, …) or children after the text.
-func (r *Router) Link(to, text string, items ...core.Item) *core.ElementNode {
+func (r *Router) Link(to, text string, items ...core.Item) core.Node {
 	return r.LinkTo(to, append([]core.Item{h.Text(text)}, items...)...)
 }
 
@@ -198,7 +200,7 @@ func (r *Router) Link(to, text string, items ...core.Item) *core.ElementNode {
 // path, so copying the link or opening it in a new tab lands on the right URL.
 //
 //	r.LinkTo("/", h.Class("brand"), logo(), h.Text("goowee"))
-func (r *Router) LinkTo(to string, items ...core.Item) *core.ElementNode {
+func (r *Router) LinkTo(to string, items ...core.Item) core.Node {
 	all := []core.Item{
 		h.Href(r.base + to), // real URL carries the base; internal nav is base-relative
 		// The runtime cancels a plain click's navigation itself (#158); a
@@ -324,9 +326,9 @@ func (r *Router) QueryValues(name string) []string {
 // segments first, then non-wildcard over wildcard), so matching is
 // deterministic regardless of Go's randomized map iteration. "/404" is the
 // fallback if present.
-func (r *Router) Route(routes map[string]func() core.Node) *core.ScopeNode {
+func (r *Router) Route(routes map[string]func() core.Node) core.Node {
 	matchers := compileRoutes(routes)
-	return &core.ScopeNode{
+	return &engine.ScopeNode{
 		Deps: []core.SignalAccessor{r.Path},
 		Render: func() core.Node {
 			path := r.Path.Get()
@@ -393,7 +395,7 @@ func (r *Router) SubRoute(prefix string, routes map[string]func() core.Node) cor
 	}
 	// A scope that re-matches the sub-routes whenever the path changes. It runs
 	// on the render loop, so no locking is needed (ADR-010).
-	return &core.ScopeNode{
+	return &engine.ScopeNode{
 		Deps: []core.SignalAccessor{r.Path},
 		Render: func() core.Node {
 			path := r.Path.Get()
@@ -405,7 +407,7 @@ func (r *Router) SubRoute(prefix string, routes map[string]func() core.Node) cor
 				sub = path[len(prefix):]
 			default:
 				merge(nil)
-				return &core.FragmentNode{}
+				return &engine.FragmentNode{}
 			}
 			if fn, ok := routes[sub]; ok {
 				merge(nil)
@@ -420,7 +422,7 @@ func (r *Router) SubRoute(prefix string, routes map[string]func() core.Node) cor
 			if fn, ok := routes["/404"]; ok {
 				return keyByRoute(fn(), "/404")
 			}
-			return &core.FragmentNode{}
+			return &engine.FragmentNode{}
 		},
 	}
 }
@@ -482,15 +484,15 @@ type routeKey struct {
 
 func keyByRoute(n core.Node, pattern string) core.Node {
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v != nil {
 			v.Key = routeKey{pattern, v.Key}
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v != nil {
 			v.Key = routeKey{pattern, v.Key}
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		if v != nil {
 			for _, c := range v.Children {
 				keyByRoute(c, pattern)

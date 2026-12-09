@@ -3,7 +3,7 @@ package dom
 import (
 	"strings"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/runtime"
 )
 
@@ -20,7 +20,7 @@ import (
 // when nw was rendered from scratch (old removed): the caller must place
 // rootIDs(nw). endRef is the stable DOM node after this child, used when the
 // child is itself a sequence (a fragment or a boundary's fragment content).
-func (r *DOMRenderer) diffNode(old, nw core.Node, parentID, endRef int, muts *[]core.Mutation) (fresh bool) {
+func (r *DOMRenderer) diffNode(old, nw engine.Node, parentID, endRef int, muts *[]engine.Mutation) (fresh bool) {
 	switch {
 	case old == nil && nw == nil:
 		return false
@@ -35,46 +35,46 @@ func (r *DOMRenderer) diffNode(old, nw core.Node, parentID, endRef int, muts *[]
 	}
 
 	switch o := old.(type) {
-	case *core.ElementNode:
-		n, ok := nw.(*core.ElementNode)
+	case *engine.ElementNode:
+		n, ok := nw.(*engine.ElementNode)
 		if !ok || o.Tag != n.Tag {
 			return r.replace(old, nw, parentID, muts)
 		}
 		r.diffElement(o, n, muts)
 		return false
 
-	case *core.TextNode:
-		n, ok := nw.(*core.TextNode)
+	case *engine.TextNode:
+		n, ok := nw.(*engine.TextNode)
 		if !ok {
 			return r.replace(old, nw, parentID, muts)
 		}
 		r.diffText(o, n, muts)
 		return false
 
-	case *core.RawNode:
-		n, ok := nw.(*core.RawNode)
+	case *engine.RawNode:
+		n, ok := nw.(*engine.RawNode)
 		if !ok {
 			return r.replace(old, nw, parentID, muts)
 		}
 		n.ID = o.ID
 		if o.HTML != n.HTML {
-			*muts = append(*muts, core.Mutation{
-				Type: core.MutSetProperty, NodeID: o.ID, Key: "innerHTML", Value: n.HTML,
+			*muts = append(*muts, engine.Mutation{
+				Type: engine.MutSetProperty, NodeID: o.ID, Key: "innerHTML", Value: n.HTML,
 			})
 		}
 		return false
 
-	case *core.FragmentNode:
-		n, ok := nw.(*core.FragmentNode)
+	case *engine.FragmentNode:
+		n, ok := nw.(*engine.FragmentNode)
 		if !ok {
 			return r.replace(old, nw, parentID, muts)
 		}
-		core.FlatTree(n)
+		engine.FlatTree(n)
 		r.diffChildren(parentID, o.Children, n.Children, endRef, muts)
 		return false
 
-	case *core.ComponentNode:
-		n, ok := nw.(*core.ComponentNode)
+	case *engine.ComponentNode:
+		n, ok := nw.(*engine.ComponentNode)
 		if !ok || o.Name != n.Name || !runtime.SafeEqual(o.Key, n.Key) {
 			// A different component, or the same one under a different key:
 			// unmount + mount.
@@ -91,16 +91,16 @@ func (r *DOMRenderer) diffNode(old, nw core.Node, parentID, endRef int, muts *[]
 		}
 		return false
 
-	case *core.ScopeNode:
-		n, ok := nw.(*core.ScopeNode)
+	case *engine.ScopeNode:
+		n, ok := nw.(*engine.ScopeNode)
 		if !ok || r.scopes[o] == nil {
 			return r.replace(old, nw, parentID, muts)
 		}
 		r.adoptScope(o, n, parentID, muts)
 		return false
 
-	case *core.MetadataNode:
-		n, ok := nw.(*core.MetadataNode)
+	case *engine.MetadataNode:
+		n, ok := nw.(*engine.MetadataNode)
 		if !ok {
 			return r.replace(old, nw, parentID, muts)
 		}
@@ -111,8 +111,8 @@ func (r *DOMRenderer) diffNode(old, nw core.Node, parentID, endRef int, muts *[]
 		r.renderInto("head", n.Children, muts)
 		return false
 
-	case *core.PortalNode:
-		n, ok := nw.(*core.PortalNode)
+	case *engine.PortalNode:
+		n, ok := nw.(*engine.PortalNode)
 		if !ok || o.Target != n.Target || o.Anchor == 0 {
 			// Another container: rebuild the content there (ADR-017).
 			return r.replace(old, nw, parentID, muts)
@@ -120,8 +120,8 @@ func (r *DOMRenderer) diffNode(old, nw core.Node, parentID, endRef int, muts *[]
 		r.diffPortal(o, n, muts)
 		return false
 
-	case *core.ErrorBoundaryNode:
-		n, ok := nw.(*core.ErrorBoundaryNode)
+	case *engine.ErrorBoundaryNode:
+		n, ok := nw.(*engine.ErrorBoundaryNode)
 		if !ok {
 			return r.replace(old, nw, parentID, muts)
 		}
@@ -133,8 +133,8 @@ func (r *DOMRenderer) diffNode(old, nw core.Node, parentID, endRef int, muts *[]
 // diffPortal reconciles a portal's content in place: the new children are
 // diffed against the old inside the target container, with the portal's
 // anchor as the end reference, so state inside the portal survives.
-func (r *DOMRenderer) diffPortal(old, nw *core.PortalNode, muts *[]core.Mutation) {
-	core.FlatTree(nw)
+func (r *DOMRenderer) diffPortal(old, nw *engine.PortalNode, muts *[]engine.Mutation) {
+	engine.FlatTree(nw)
 	nw.Anchor = old.Anchor
 	prevNS := r.currentNS
 	r.currentNS = "" // as on mount: the target's namespace is unknown
@@ -145,14 +145,14 @@ func (r *DOMRenderer) diffPortal(old, nw *core.PortalNode, muts *[]core.Mutation
 }
 
 // replace removes old and renders nw fresh; the caller places it.
-func (r *DOMRenderer) replace(old, nw core.Node, parentID int, muts *[]core.Mutation) bool {
+func (r *DOMRenderer) replace(old, nw engine.Node, parentID int, muts *[]engine.Mutation) bool {
 	r.emitRemoveTree(old, muts)
 	r.renderFresh(nw, parentID, muts)
 	return true
 }
 
-func (r *DOMRenderer) diffElement(old, nw *core.ElementNode, muts *[]core.Mutation) {
-	core.FlatTree(nw) // flattening is shallow; children are flattened as reached
+func (r *DOMRenderer) diffElement(old, nw *engine.ElementNode, muts *[]engine.Mutation) {
+	engine.FlatTree(nw) // flattening is shallow; children are flattened as reached
 	nw.ID = old.ID
 	if nw.Ref != nil {
 		nw.Ref.ID = old.ID // a ref created by this render points at the reused node
@@ -168,8 +168,8 @@ func (r *DOMRenderer) diffElement(old, nw *core.ElementNode, muts *[]core.Mutati
 			continue // a later attribute of the same name wins
 		}
 		if ov, ok := attrValue(old.Attrs, a.Name); !ok || ov != a.Value {
-			*muts = append(*muts, core.Mutation{
-				Type: core.MutSetAttribute, NodeID: old.ID, Key: a.Name, Value: runtime.SafeURL(a.Name, a.Value),
+			*muts = append(*muts, engine.Mutation{
+				Type: engine.MutSetAttribute, NodeID: old.ID, Key: a.Name, Value: runtime.SafeURL(a.Name, a.Value),
 			})
 		}
 	}
@@ -180,8 +180,8 @@ func (r *DOMRenderer) diffElement(old, nw *core.ElementNode, muts *[]core.Mutati
 		if !runtime.ValidAttrName(a.Name) {
 			continue // never set, so nothing to remove
 		}
-		*muts = append(*muts, core.Mutation{
-			Type: core.MutRemoveAttribute, NodeID: old.ID, Key: a.Name,
+		*muts = append(*muts, engine.Mutation{
+			Type: engine.MutRemoveAttribute, NodeID: old.ID, Key: a.Name,
 		})
 	}
 
@@ -192,8 +192,8 @@ func (r *DOMRenderer) diffElement(old, nw *core.ElementNode, muts *[]core.Mutati
 		// SafeEqual: a slice/map prop value must count as changed, not
 		// panic the differ (which would freeze the subtree).
 		if ov, ok := propValue(old.Props, p.Name); !ok || !runtime.SafeEqual(ov, p.Value) {
-			*muts = append(*muts, core.Mutation{
-				Type: core.MutSetProperty, NodeID: old.ID, Key: p.Name, Value: runtime.SafeURLValue(p.Name, p.Value),
+			*muts = append(*muts, engine.Mutation{
+				Type: engine.MutSetProperty, NodeID: old.ID, Key: p.Name, Value: runtime.SafeURLValue(p.Name, p.Value),
 			})
 		}
 	}
@@ -206,8 +206,8 @@ func (r *DOMRenderer) diffElement(old, nw *core.ElementNode, muts *[]core.Mutati
 		if _, isBool := ov.(bool); isBool {
 			zero = false
 		}
-		*muts = append(*muts, core.Mutation{
-			Type: core.MutSetProperty, NodeID: old.ID, Key: p.Name, Value: zero,
+		*muts = append(*muts, engine.Mutation{
+			Type: engine.MutSetProperty, NodeID: old.ID, Key: p.Name, Value: zero,
 		})
 	}
 
@@ -232,7 +232,7 @@ func (r *DOMRenderer) diffElement(old, nw *core.ElementNode, muts *[]core.Mutati
 	for _, hd := range old.Handlers {
 		if !hasHandler(nw.Handlers, hd.Event) && r.Registry.Has(old.ID, hd.Event) {
 			r.Registry.RemoveHandler(old.ID, hd.Event)
-			*muts = append(*muts, listen(old.ID, hd.Event, false, core.HandlerOptions{}))
+			*muts = append(*muts, listen(old.ID, hd.Event, false, engine.HandlerOptions{}))
 		}
 	}
 
@@ -250,43 +250,43 @@ func (r *DOMRenderer) diffElement(old, nw *core.ElementNode, muts *[]core.Mutati
 	r.currentNS = prevNS
 }
 
-func (r *DOMRenderer) diffText(old, nw *core.TextNode, muts *[]core.Mutation) {
+func (r *DOMRenderer) diffText(old, nw *engine.TextNode, muts *[]engine.Mutation) {
 	nw.ID = old.ID
 	oldStr, oldIsStr := old.Value.(string)
 	newStr, newIsStr := nw.Value.(string)
 	if oldIsStr && newIsStr {
 		if oldStr != newStr {
-			*muts = append(*muts, core.Mutation{
-				Type: core.MutSetProperty, NodeID: old.ID, Key: "textContent", Value: newStr,
+			*muts = append(*muts, engine.Mutation{
+				Type: engine.MutSetProperty, NodeID: old.ID, Key: "textContent", Value: newStr,
 			})
 		}
 		return
 	}
 	// A bound text node (TextS, Textf) keeps its binding when the signal is
 	// the same, and sends its text only when it changed (#137).
-	if newSig, ok := nw.Value.(core.SignalAccessor); ok {
-		bind := []core.Bind{{Target: core.BindToProp, Name: "textContent", Signal: newSig}}
+	if newSig, ok := nw.Value.(engine.SignalAccessor); ok {
+		bind := []engine.Bind{{Target: engine.BindToProp, Name: "textContent", Signal: newSig}}
 		if !oldIsStr {
 			r.Bindings.Update(old.ID, bind, muts)
 			return
 		}
 		// Static text becoming bound: Update has no old binding to compare
 		// with, so compare with the text the node shows.
-		var sent []core.Mutation
+		var sent []engine.Mutation
 		r.Bindings.Update(old.ID, bind, &sent)
 		if v := runtime.TextValue(newSig.Value()); v != oldStr {
-			*muts = append(*muts, core.Mutation{Type: core.MutSetProperty, NodeID: old.ID, Key: "textContent", Value: v})
+			*muts = append(*muts, engine.Mutation{Type: engine.MutSetProperty, NodeID: old.ID, Key: "textContent", Value: v})
 		}
 		return
 	}
 	var shown any = oldStr
-	if oldSig, ok := old.Value.(core.SignalAccessor); ok {
+	if oldSig, ok := old.Value.(engine.SignalAccessor); ok {
 		shown = runtime.TextValue(oldSig.Value())
 	}
 	r.Bindings.Unbind(old.ID)
 	if newIsStr && shown != newStr {
-		*muts = append(*muts, core.Mutation{
-			Type: core.MutSetProperty, NodeID: old.ID, Key: "textContent", Value: newStr,
+		*muts = append(*muts, engine.Mutation{
+			Type: engine.MutSetProperty, NodeID: old.ID, Key: "textContent", Value: newStr,
 		})
 	}
 }
@@ -296,14 +296,14 @@ func (r *DOMRenderer) diffText(old, nw *core.TextNode, muts *[]core.Mutation) {
 // work is released, the previous subtree removed, and the fallback rendered in
 // its place — a half-applied diff can't be trusted to keep working. When the
 // previous render was the fallback, a successful diff restores the child.
-func (r *DOMRenderer) diffBoundary(old, nb *core.ErrorBoundaryNode, parentID, endRef int, muts *[]core.Mutation) (fresh bool) {
+func (r *DOMRenderer) diffBoundary(old, nb *engine.ErrorBoundaryNode, parentID, endRef int, muts *[]engine.Mutation) (fresh bool) {
 	baseStack := len(r.parentStack)
 	frameDepth := runtime.SaveFrameStack()
 	savedNS, savedDyn := r.currentNS, r.hydrateDynamic
 	mark := r.beginRecoverable()
 	owner := runtime.PushOwner()
 
-	var childMuts []core.Mutation
+	var childMuts []engine.Mutation
 	var stack string
 	rec := func() (rec any) {
 		defer func() {
@@ -319,9 +319,9 @@ func (r *DOMRenderer) diffBoundary(old, nb *core.ErrorBoundaryNode, parentID, en
 		runtime.RestoreFrameStack(frameDepth)
 		r.currentNS, r.hydrateDynamic = savedNS, savedDyn
 		r.abandon(mark, owner)
-		core.Log(core.LogRecoverErrorBoundary, "panic during boundary update; rendering fallback", boundaryFields("update", rec, stack))
+		engine.Log(engine.LogRecoverErrorBoundary, "panic during boundary update; rendering fallback", boundaryFields("update", rec, stack))
 		r.emitRemoveTree(old.Prev, muts)
-		fb := core.FlatTree(nb.Fallback(rec))
+		fb := engine.FlatTree(nb.Fallback(rec))
 		nb.Prev = fb
 		r.renderFresh(fb, parentID, muts)
 		return true
@@ -334,15 +334,15 @@ func (r *DOMRenderer) diffBoundary(old, nb *core.ErrorBoundaryNode, parentID, en
 }
 
 // place inserts roots, in order, before ref (0 = at the end of parentID).
-func place(parentID int, roots []int, ref int, muts *[]core.Mutation) {
+func place(parentID int, roots []int, ref int, muts *[]engine.Mutation) {
 	for _, id := range roots {
-		*muts = append(*muts, core.Mutation{
-			Type: core.MutInsertBefore, NodeID: parentID, ChildID: id, RefID: ref,
+		*muts = append(*muts, engine.Mutation{
+			Type: engine.MutInsertBefore, NodeID: parentID, ChildID: id, RefID: ref,
 		})
 	}
 }
 
-func (r *DOMRenderer) diffChildren(parentID int, old, new []core.Node, endRef int, muts *[]core.Mutation) {
+func (r *DOMRenderer) diffChildren(parentID int, old, new []engine.Node, endRef int, muts *[]engine.Mutation) {
 	if hasAnyKey(old) || hasAnyKey(new) {
 		r.diffChildrenKeyed(parentID, old, new, endRef, muts)
 		return
@@ -353,14 +353,14 @@ func (r *DOMRenderer) diffChildren(parentID int, old, new []core.Node, endRef in
 // keyOf returns a node's reconciliation key, if it carries one (elements and
 // components). Keyed matching therefore works uniformly whether list rows are
 // elements or components.
-func keyOf(n core.Node) (any, bool) {
+func keyOf(n engine.Node) (any, bool) {
 	var k any
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v != nil {
 			k = v.Key
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v != nil {
 			k = v.Key
 		}
@@ -377,7 +377,7 @@ func keyOf(n core.Node) (any, bool) {
 	return k, true
 }
 
-func hasAnyKey(nodes []core.Node) bool {
+func hasAnyKey(nodes []engine.Node) bool {
 	for _, n := range nodes {
 		if _, ok := keyOf(n); ok {
 			return true
@@ -386,14 +386,14 @@ func hasAnyKey(nodes []core.Node) bool {
 	return false
 }
 
-func (r *DOMRenderer) diffChildrenPositional(parentID int, old, new []core.Node, endRef int, muts *[]core.Mutation) {
+func (r *DOMRenderer) diffChildrenPositional(parentID int, old, new []engine.Node, endRef int, muts *[]engine.Mutation) {
 	for i := len(new); i < len(old); i++ {
 		r.emitRemoveTree(old[i], muts)
 	}
 	fresh := make([]bool, len(new))
 	ref := endRef
 	for i := len(new) - 1; i >= 0; i-- {
-		var oldChild core.Node
+		var oldChild engine.Node
 		if i < len(old) {
 			oldChild = old[i]
 		}
@@ -417,13 +417,13 @@ func (r *DOMRenderer) diffChildrenPositional(parentID int, old, new []core.Node,
 	}
 }
 
-func (r *DOMRenderer) diffChildrenKeyed(parentID int, old, new []core.Node, endRef int, muts *[]core.Mutation) {
+func (r *DOMRenderer) diffChildrenKeyed(parentID int, old, new []engine.Node, endRef int, muts *[]engine.Mutation) {
 	oldByKey := map[any]int{}
 	oldUnkeyed := []int{}
 	for i, n := range old {
 		if k, ok := keyOf(n); ok {
 			if _, dup := oldByKey[k]; dup {
-				core.Log(core.LogWarn, "duplicate key in keyed children; treating extra as unkeyed", map[string]any{
+				engine.Log(engine.LogWarn, "duplicate key in keyed children; treating extra as unkeyed", map[string]any{
 					"key": k,
 				})
 				continue
@@ -443,7 +443,7 @@ func (r *DOMRenderer) diffChildrenKeyed(parentID int, old, new []core.Node, endR
 		if k, ok := keyOf(n); ok {
 			if oldIdx, ok := oldByKey[k]; ok {
 				if paired[oldIdx] {
-					core.Log(core.LogWarn, "duplicate key in keyed children; treating extra as unkeyed", map[string]any{
+					engine.Log(engine.LogWarn, "duplicate key in keyed children; treating extra as unkeyed", map[string]any{
 						"key": k,
 					})
 					continue
@@ -473,7 +473,7 @@ func (r *DOMRenderer) diffChildrenKeyed(parentID int, old, new []core.Node, endR
 	fresh := make([]bool, len(new))
 	ref := endRef
 	for i := len(new) - 1; i >= 0; i-- {
-		var oldChild core.Node
+		var oldChild engine.Node
 		if oldIndexForNew[i] >= 0 {
 			oldChild = old[oldIndexForNew[i]]
 		}
@@ -589,28 +589,28 @@ func lis(arr []int) []bool {
 	return in
 }
 
-func typeCompatible(a, b core.Node) bool {
+func typeCompatible(a, b engine.Node) bool {
 	if a == nil || b == nil {
 		return false
 	}
 	switch va := a.(type) {
-	case *core.ElementNode:
-		vb, ok := b.(*core.ElementNode)
+	case *engine.ElementNode:
+		vb, ok := b.(*engine.ElementNode)
 		return ok && va.Tag == vb.Tag
-	case *core.TextNode:
-		_, ok := b.(*core.TextNode)
+	case *engine.TextNode:
+		_, ok := b.(*engine.TextNode)
 		return ok
-	case *core.RawNode:
-		_, ok := b.(*core.RawNode)
+	case *engine.RawNode:
+		_, ok := b.(*engine.RawNode)
 		return ok
-	case *core.FragmentNode:
-		_, ok := b.(*core.FragmentNode)
+	case *engine.FragmentNode:
+		_, ok := b.(*engine.FragmentNode)
 		return ok
-	case *core.ScopeNode:
-		_, ok := b.(*core.ScopeNode)
+	case *engine.ScopeNode:
+		_, ok := b.(*engine.ScopeNode)
 		return ok
-	case *core.ComponentNode:
-		vb, ok := b.(*core.ComponentNode)
+	case *engine.ComponentNode:
+		vb, ok := b.(*engine.ComponentNode)
 		return ok && va.Name == vb.Name
 	}
 	return false
@@ -618,7 +618,7 @@ func typeCompatible(a, b core.Node) bool {
 
 // attrValue is the value of the last attribute named name in attrs (later
 // ones win, as with a map), and whether there is one.
-func attrValue(attrs []core.Attr, name string) (string, bool) {
+func attrValue(attrs []engine.Attr, name string) (string, bool) {
 	for i := len(attrs) - 1; i >= 0; i-- {
 		if attrs[i].Name == name {
 			return attrs[i].Value, true
@@ -627,7 +627,7 @@ func attrValue(attrs []core.Attr, name string) (string, bool) {
 	return "", false
 }
 
-func firstAttr(attrs []core.Attr, name string) int {
+func firstAttr(attrs []engine.Attr, name string) int {
 	for i, a := range attrs {
 		if a.Name == name {
 			return i
@@ -636,7 +636,7 @@ func firstAttr(attrs []core.Attr, name string) int {
 	return -1
 }
 
-func propValue(props []core.Prop, name string) (any, bool) {
+func propValue(props []engine.Prop, name string) (any, bool) {
 	for i := len(props) - 1; i >= 0; i-- {
 		if props[i].Name == name {
 			return props[i].Value, true
@@ -645,7 +645,7 @@ func propValue(props []core.Prop, name string) (any, bool) {
 	return nil, false
 }
 
-func firstProp(props []core.Prop, name string) int {
+func firstProp(props []engine.Prop, name string) int {
 	for i, p := range props {
 		if p.Name == name {
 			return i
@@ -654,7 +654,7 @@ func firstProp(props []core.Prop, name string) int {
 	return -1
 }
 
-func hasHandler(hs []core.Handler, event string) bool {
+func hasHandler(hs []engine.Handler, event string) bool {
 	for _, h := range hs {
 		if h.Event == event {
 			return true
@@ -663,7 +663,7 @@ func hasHandler(hs []core.Handler, event string) bool {
 	return false
 }
 
-func lastAttr(attrs []core.Attr, name string) int {
+func lastAttr(attrs []engine.Attr, name string) int {
 	for i := len(attrs) - 1; i >= 0; i-- {
 		if attrs[i].Name == name {
 			return i
@@ -672,7 +672,7 @@ func lastAttr(attrs []core.Attr, name string) int {
 	return -1
 }
 
-func lastProp(props []core.Prop, name string) int {
+func lastProp(props []engine.Prop, name string) int {
 	for i := len(props) - 1; i >= 0; i-- {
 		if props[i].Name == name {
 			return i
@@ -682,26 +682,26 @@ func lastProp(props []core.Prop, name string) int {
 }
 
 // droppedBinding reports whether nw no longer sets what binding b set.
-func droppedBinding(b core.Bind, nw *core.ElementNode) bool {
+func droppedBinding(b engine.Bind, nw *engine.ElementNode) bool {
 	for _, nb := range nw.Binds {
 		if nb.Target == b.Target && nb.Name == b.Name {
 			return false
 		}
 	}
 	switch b.Target {
-	case core.BindToAttr, core.BindToAttrText:
+	case engine.BindToAttr, engine.BindToAttrText:
 		for _, a := range nw.Attrs {
 			if a.Name == b.Name {
 				return false
 			}
 		}
-	case core.BindToProp:
+	case engine.BindToProp:
 		for _, p := range nw.Props {
 			if p.Name == b.Name {
 				return false
 			}
 		}
-	case core.BindToClass:
+	case engine.BindToClass:
 		// A static class, or another binding toggling the same name, keeps
 		// the class alive; otherwise classList.toggle(name, false) clears it.
 		for _, a := range nw.Attrs {
@@ -709,7 +709,7 @@ func droppedBinding(b core.Bind, nw *core.ElementNode) bool {
 				return false
 			}
 		}
-	case core.BindToStyle:
+	case engine.BindToStyle:
 		for _, a := range nw.Attrs {
 			if a.Name == "style" && strings.Contains(a.Value, b.Name+":") {
 				return false
@@ -722,20 +722,20 @@ func droppedBinding(b core.Bind, nw *core.ElementNode) bool {
 // clearBound undoes what binding b left in the DOM: an attribute goes, a
 // toggled class or CSS property is cleared, and a property goes back to empty
 // (false for a boolean one).
-func clearBound(id int, b core.Bind) core.Mutation {
+func clearBound(id int, b engine.Bind) engine.Mutation {
 	switch b.Target {
-	case core.BindToAttr, core.BindToAttrText:
-		return core.Mutation{Type: core.MutRemoveAttribute, NodeID: id, Key: b.Name}
-	case core.BindToClass:
-		return core.Mutation{Type: core.MutToggleClass, NodeID: id, Key: b.Name, Value: false}
-	case core.BindToStyle:
-		return core.Mutation{Type: core.MutSetStyle, NodeID: id, Key: b.Name, Value: ""}
-	case core.BindToSelectMulti:
-		return core.Mutation{Type: core.MutSetSelected, NodeID: id, Value: []string{}}
+	case engine.BindToAttr, engine.BindToAttrText:
+		return engine.Mutation{Type: engine.MutRemoveAttribute, NodeID: id, Key: b.Name}
+	case engine.BindToClass:
+		return engine.Mutation{Type: engine.MutToggleClass, NodeID: id, Key: b.Name, Value: false}
+	case engine.BindToStyle:
+		return engine.Mutation{Type: engine.MutSetStyle, NodeID: id, Key: b.Name, Value: ""}
+	case engine.BindToSelectMulti:
+		return engine.Mutation{Type: engine.MutSetSelected, NodeID: id, Value: []string{}}
 	}
 	var zero any = ""
 	if _, isBool := b.Signal.Value().(bool); isBool {
 		zero = false
 	}
-	return core.Mutation{Type: core.MutSetProperty, NodeID: id, Key: b.Name, Value: zero}
+	return engine.Mutation{Type: engine.MutSetProperty, NodeID: id, Key: b.Name, Value: zero}
 }

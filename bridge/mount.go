@@ -7,7 +7,9 @@ import (
 	"syscall/js"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/internal/dom"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/host"
 )
 
@@ -149,6 +151,6 @@ func start() {
 	app.base = dom.New()
 	// Route core.Schedule onto this scheduler before the first render, so a
 	// mount effect can defer work (a ref read, say) to the first flush.
-	core.SetActiveScheduler(app.base.Scheduler)
+	engine.SetActiveScheduler(app.base.Scheduler)
 	initBridge(app.base.Scheduler, app.base.Registry, newTransport())
 }

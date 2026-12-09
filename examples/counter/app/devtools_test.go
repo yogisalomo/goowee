@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/devtools"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/router"
 )
 
@@ -46,8 +48,8 @@ func TestLandingHeroIncrementHeadless(t *testing.T) {
 
 func TestErrorPageBoundaryAndStructuredLog(t *testing.T) {
 	var entry core.LogEntry
-	core.SetLogSink(func(e core.LogEntry) { entry = e })
-	defer core.SetLogSink(nil)
+	engine.SetLogSink(func(e core.LogEntry) { entry = e })
+	defer engine.SetLogSink(nil)
 
 	h := mount(t, errorPage(testRouter()))
 	if !strings.Contains(h.dom.text(0), "Recovered:") {
@@ -66,15 +68,15 @@ func TestErrorPageBoundaryAndStructuredLog(t *testing.T) {
 // undeclared-read warnings.
 func TestExampleAppDeclaresItsDependencies(t *testing.T) {
 	var warns []string
-	core.SetDevChecks(true)
-	core.SetLogSink(func(e core.LogEntry) {
+	engine.SetDevChecks(true)
+	engine.SetLogSink(func(e core.LogEntry) {
 		if strings.Contains(e.Message, "declared dependency") {
 			warns = append(warns, fmt.Sprint(e.Fields))
 		}
 	})
 	defer func() {
-		core.SetDevChecks(false)
-		core.SetLogSink(nil)
+		engine.SetDevChecks(false)
+		engine.SetLogSink(nil)
 	}()
 	r := router.New("/")
 	h := mount(t, App(r))

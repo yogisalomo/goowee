@@ -4,28 +4,28 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // metadataTree is a <div> holding a Metadata block (title + meta) followed by a
 // body paragraph — the shape appLayout produces.
-func metadataTree() core.Node {
-	return &core.ElementNode{Tag: "div", Children: []core.Node{
-		&core.MetadataNode{Children: []core.Node{
-			&core.ElementNode{Tag: "title", Children: []core.Node{&core.TextNode{Value: "Test"}}},
-			&core.ElementNode{Tag: "meta", Attrs: []core.Attr{
+func metadataTree() engine.Node {
+	return &engine.ElementNode{Tag: "div", Children: []engine.Node{
+		&engine.MetadataNode{Children: []engine.Node{
+			&engine.ElementNode{Tag: "title", Children: []engine.Node{&engine.TextNode{Value: "Test"}}},
+			&engine.ElementNode{Tag: "meta", Attrs: []engine.Attr{
 				{Name: "name", Value: "description"}, {Name: "content", Value: "d"},
 			}},
 		}},
-		&core.ElementNode{Tag: "p", Children: []core.Node{&core.TextNode{Value: "hello"}}},
+		&engine.ElementNode{Tag: "p", Children: []engine.Node{&engine.TextNode{Value: "hello"}}},
 	}}
 }
 
-func headAppends(muts []core.Mutation) int {
+func headAppends(muts []engine.Mutation) int {
 	n := 0
 	for _, m := range muts {
-		if m.Type == core.MutPortalAppend && m.Val() == "head" {
+		if m.Type == engine.MutPortalAppend && m.Val() == "head" {
 			n++
 		}
 	}
@@ -55,7 +55,7 @@ func TestMetadataHydrationNoDuplicateHead(t *testing.T) {
 		t.Fatalf("hydration must append only the <title> to <head>, got %d appends", got)
 	}
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			if s, _ := m.Val().(string); s == "meta" {
 				t.Fatalf("hydration must not re-create head element %q", s)
 			}
@@ -64,7 +64,7 @@ func TestMetadataHydrationNoDuplicateHead(t *testing.T) {
 
 	sawHydrate := false
 	for _, m := range muts {
-		if m.Type == core.MutHydrate {
+		if m.Type == engine.MutHydrate {
 			sawHydrate = true
 			break
 		}
@@ -95,9 +95,9 @@ func TestMetadataHydrationIDParity(t *testing.T) {
 	}
 }
 
-func createID(muts []core.Mutation, tag string) int {
+func createID(muts []engine.Mutation, tag string) int {
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			if s, _ := m.Val().(string); s == tag {
 				return m.NodeID
 			}
@@ -106,9 +106,9 @@ func createID(muts []core.Mutation, tag string) int {
 	return 0
 }
 
-func hydrateID(muts []core.Mutation, tag string) int {
+func hydrateID(muts []engine.Mutation, tag string) int {
 	for _, m := range muts {
-		if m.Type == core.MutHydrate {
+		if m.Type == engine.MutHydrate {
 			if s, _ := m.Val().(string); s == tag {
 				return m.NodeID
 			}
@@ -120,8 +120,8 @@ func hydrateID(muts []core.Mutation, tag string) int {
 // #121: on hydration a <title> is rendered for real (so a TitleS binding has a
 // node to update) while other head tags stay the server's; ids stay in parity.
 func TestHydratedTitleIsLive(t *testing.T) {
-	title := core.NewSignal("(0) dure")
-	app := func() core.Node {
+	title := engine.NewSignal("(0) dure")
+	app := func() engine.Node {
 		return h.Div(
 			h.Metadata(h.TitleS(title), h.Meta(h.Name("description"), h.Content("chat"))),
 			h.P(h.Text("body")),
@@ -136,7 +136,7 @@ func TestHydratedTitleIsLive(t *testing.T) {
 	created := map[string]int{}
 	textID := 0
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			created[fmt.Sprint(m.Val())]++
 			if m.Val() == "#text" {
 				textID = m.NodeID
@@ -148,7 +148,7 @@ func TestHydratedTitleIsLive(t *testing.T) {
 	}
 	appended := false
 	for _, m := range muts {
-		if m.Type == core.MutPortalAppend && m.Val() == "head" {
+		if m.Type == engine.MutPortalAppend && m.Val() == "head" {
 			appended = true
 		}
 	}
@@ -156,7 +156,7 @@ func TestHydratedTitleIsLive(t *testing.T) {
 		t.Fatal("the title wasn't appended to <head>")
 	}
 	// The body's ids match a plain render's, so it claims the server's nodes.
-	bodyID := func(ms []core.Mutation, typ core.MutationType) int {
+	bodyID := func(ms []engine.Mutation, typ engine.MutationType) int {
 		for _, m := range ms {
 			if m.Type == typ && m.Val() == "p" {
 				return m.NodeID
@@ -164,7 +164,7 @@ func TestHydratedTitleIsLive(t *testing.T) {
 		}
 		return -1
 	}
-	if a, b := bodyID(plainMuts, core.MutCreateElement), bodyID(muts, core.MutHydrate); a != b || a < 0 {
+	if a, b := bodyID(plainMuts, engine.MutCreateElement), bodyID(muts, engine.MutHydrate); a != b || a < 0 {
 		t.Fatalf("body <p> id %d when hydrating, %d otherwise", b, a)
 	}
 	title.Set("(3) dure")

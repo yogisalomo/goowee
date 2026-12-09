@@ -3,10 +3,15 @@ package h
 import (
 	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
-func El(tag string, items ...core.Item) *core.ElementNode {
-	el := &core.ElementNode{Tag: tag}
+// El builds an element with any tag name. The named constructors (Div, Span,
+// Button, …) call it; use it for tags that have none, such as custom elements.
+func El(tag string, items ...core.Item) core.Node { return el(tag, items...) }
+
+func el(tag string, items ...core.Item) *engine.ElementNode {
+	el := &engine.ElementNode{Tag: tag}
 	for _, it := range items {
 		if it != nil {
 			it.Apply(el)
@@ -18,8 +23,8 @@ func El(tag string, items ...core.Item) *core.ElementNode {
 // Fragment groups nodes without a wrapper element: its children render in its
 // place. Fragment() with no children renders nothing; Empty is the same node
 // under a name that says so.
-func Fragment(children ...core.Node) *core.FragmentNode {
-	return &core.FragmentNode{Children: children}
+func Fragment(children ...core.Node) core.Node {
+	return &engine.FragmentNode{Children: children}
 }
 
 // Empty is a node that renders nothing — the "nothing here" return value of a
@@ -34,7 +39,7 @@ func Fragment(children ...core.Node) *core.FragmentNode {
 //
 // It is Fragment() with no children. (Group returns a core.Item, which isn't
 // a core.Node.)
-func Empty() *core.FragmentNode { return &core.FragmentNode{} }
+func Empty() core.Node { return &engine.FragmentNode{} }
 
 // Ref creates a handle to an element's DOM node. Attach it with RefTo and call
 // ref.Focus()/Blur()/Click()/ScrollIntoView() from handlers or effects.
@@ -50,15 +55,14 @@ func RefTo(ref *core.Ref) core.Item {
 
 type refItem struct{ ref *core.Ref }
 
-func (r refItem) Apply(el *core.ElementNode) { el.Ref = r.ref }
+func (r refItem) Apply(el *engine.ElementNode) { el.Ref = r.ref }
 
 // Portal renders children into a different DOM container (a modal or tooltip
 // outside the current subtree). target is a CSS selector, e.g. "#modal-root".
 // Portals are client-side. On a re-render their content is reconciled like
-// any children, so state inside a portal survives — see core.PortalNode /
-// ADR-017.
-func Portal(target string, children ...core.Node) *core.PortalNode {
-	return &core.PortalNode{Target: target, Children: children}
+// any children, so state inside a portal survives (ADR-017).
+func Portal(target string, children ...core.Node) core.Node {
+	return &engine.PortalNode{Target: target, Children: children}
 }
 
 // ErrorBoundary renders child, but if rendering it panics, renders
@@ -69,15 +73,15 @@ func Portal(target string, children ...core.Node) *core.PortalNode {
 //	    func(err any) core.Node { return P(Text("Something went wrong.")) },
 //	    riskyView(),
 //	)
-func ErrorBoundary(fallback func(err any) core.Node, child core.Node) *core.ErrorBoundaryNode {
-	return &core.ErrorBoundaryNode{Fallback: fallback, Child: child}
+func ErrorBoundary(fallback func(err any) core.Node, child core.Node) core.Node {
+	return &engine.ErrorBoundaryNode{Fallback: fallback, Child: child}
 }
 
 func Key(k any) core.Item { return keyItem{k} }
 
 type keyItem struct{ k any }
 
-func (k keyItem) Apply(el *core.ElementNode) { el.Key = k.k }
+func (k keyItem) Apply(el *engine.ElementNode) { el.Key = k.k }
 
 // Transition animates an element when it is inserted or removed by Show,
 // Switch, For, a route change or any other reactive diff. The runtime adds the
@@ -102,7 +106,7 @@ func Transition(name string) core.Item { return transitionItem{name} }
 
 type transitionItem struct{ name string }
 
-func (t transitionItem) Apply(el *core.ElementNode) {
+func (t transitionItem) Apply(el *engine.ElementNode) {
 	if el == nil || t.name == "" {
 		return
 	}
@@ -118,7 +122,7 @@ func Dynamic() core.Item { return dynamicItem{} }
 
 type dynamicItem struct{}
 
-func (dynamicItem) Apply(el *core.ElementNode) { el.Dynamic = true }
+func (dynamicItem) Apply(el *engine.ElementNode) { el.Dynamic = true }
 
 func If(cond bool, item core.Item) core.Item {
 	if cond {
@@ -142,7 +146,7 @@ func Group(items ...core.Item) core.Item { return groupItem(items) }
 
 type groupItem []core.Item
 
-func (g groupItem) Apply(el *core.ElementNode) {
+func (g groupItem) Apply(el *engine.ElementNode) {
 	for _, it := range g {
 		if it != nil {
 			it.Apply(el)
@@ -166,8 +170,8 @@ func Map[T any](xs []T, fn func(T) core.Item) core.Item {
 // WARNING: The HTML is inserted as-is. Do not use with untrusted input without
 // sanitization (e.g. bluemonday). The node does not participate in
 // reconciliation — the entire content is replaced on re-render.
-func Raw(html string) *core.RawNode {
-	return &core.RawNode{HTML: html}
+func Raw(html string) core.Node {
+	return &engine.RawNode{HTML: html}
 }
 
 // RawS is Raw that follows sig: when sig changes, the wrapper <div> keeps its
@@ -192,7 +196,7 @@ func Nodes(ns []core.Node) []core.Item {
 
 type attrItem struct{ name, value string }
 
-func (a attrItem) Apply(el *core.ElementNode) {
+func (a attrItem) Apply(el *engine.ElementNode) {
 	for i := range el.Attrs {
 		if el.Attrs[i].Name == a.name {
 			if a.name == "class" {
@@ -203,7 +207,7 @@ func (a attrItem) Apply(el *core.ElementNode) {
 			return
 		}
 	}
-	el.Attrs = append(el.Attrs, core.Attr{Name: a.name, Value: a.value})
+	el.Attrs = append(el.Attrs, engine.Attr{Name: a.name, Value: a.value})
 }
 
 type propItem struct {
@@ -211,23 +215,23 @@ type propItem struct {
 	value any
 }
 
-func (p propItem) Apply(el *core.ElementNode) {
-	el.Props = append(el.Props, core.Prop{Name: p.name, Value: p.value})
+func (p propItem) Apply(el *engine.ElementNode) {
+	el.Props = append(el.Props, engine.Prop{Name: p.name, Value: p.value})
 }
 
 type bindItem struct {
-	target core.BindTarget
+	target engine.BindTarget
 	name   string
 	sig    core.SignalAccessor
 	unit   string
 }
 
-func (b bindItem) Apply(el *core.ElementNode) {
-	el.Binds = append(el.Binds, core.Bind{Target: b.target, Name: b.name, Signal: b.sig, Unit: b.unit})
+func (b bindItem) Apply(el *engine.ElementNode) {
+	el.Binds = append(el.Binds, engine.Bind{Target: b.target, Name: b.name, Signal: b.sig, Unit: b.unit})
 }
 
-type handlerItem struct{ h core.Handler }
+type handlerItem struct{ h engine.Handler }
 
-func (hi handlerItem) Apply(el *core.ElementNode) {
+func (hi handlerItem) Apply(el *engine.ElementNode) {
 	el.Handlers = append(el.Handlers, hi.h)
 }

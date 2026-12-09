@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
+
 	. "github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // FuzzDiffer (#161): after any sequence of updates, the document equals a
@@ -304,7 +306,7 @@ func fuzzRender(sp *spec, st *fuzzState) core.Node {
 		}
 		tag := fuzzTags[sp.a]
 		if tag == "svg" {
-			items = append(items, &core.ElementNode{Tag: "circle", Attrs: []core.Attr{{Name: "r", Value: "1"}}})
+			items = append(items, &engine.ElementNode{Tag: "circle", Attrs: []engine.Attr{{Name: "r", Value: "1"}}})
 		}
 		for _, c := range sp.children {
 			items = append(items, fuzzRender(c, st))

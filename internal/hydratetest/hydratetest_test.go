@@ -4,24 +4,24 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/internal/dom"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/hydratetest"
 	"github.com/yogisalomo/goowee/ssr"
 )
 
-func hydrate(n func() core.Node) []core.Mutation {
+func hydrate(n func() engine.Node) []engine.Mutation {
 	r := dom.New()
 	r.SetHydrating(true)
 	muts, _ := r.Render(n())
 	return muts
 }
 
-func claims(muts []core.Mutation) int {
+func claims(muts []engine.Mutation) int {
 	c := 0
 	for _, m := range muts {
-		if m.Type == core.MutHydrate {
+		if m.Type == engine.MutHydrate {
 			c++
 		}
 	}
@@ -32,26 +32,26 @@ func claims(muts []core.Mutation) int {
 // parser would merge, empty text, content only the server writes, scopes,
 // raw-text elements and the newline the parser drops after <pre>.
 func TestPositionalClaims(t *testing.T) {
-	count := core.NewSignal(3)
-	empty := core.NewSignal("")
-	show := core.NewSignal(true)
-	cases := map[string]func() core.Node{
-		"adjacent text": func() core.Node {
+	count := engine.NewSignal(3)
+	empty := engine.NewSignal("")
+	show := engine.NewSignal(true)
+	cases := map[string]func() engine.Node{
+		"adjacent text": func() engine.Node {
 			return h.P(h.Text("Count: "), h.TextS(count), h.Text(" items"))
 		},
-		"empty text": func() core.Node {
+		"empty text": func() engine.Node {
 			return h.P(h.TextS(empty), h.Text("after"), h.TextS(empty))
 		},
-		"raw html": func() core.Node {
+		"raw html": func() engine.Node {
 			return h.Div(h.Raw("<b>bold</b><i>x</i>"), h.Span(h.Text("next")))
 		},
-		"text content": func() core.Node {
+		"text content": func() engine.Node {
 			return h.Div(h.Button(h.Prop("textContent", "7")), h.Span(h.Text("next")))
 		},
-		"scope": func() core.Node {
-			return h.Div(h.Text("a"), h.Show(show, func() core.Node { return h.Text("b") }), h.Text("c"))
+		"scope": func() engine.Node {
+			return h.Div(h.Text("a"), h.Show(show, func() engine.Node { return h.Text("b") }), h.Text("c"))
 		},
-		"textarea and pre": func() core.Node {
+		"textarea and pre": func() engine.Node {
 			return h.Div(h.Textarea(h.Text("\nline")), h.Pre(h.Text("\ncode")), h.P(h.Text("end")))
 		},
 	}
@@ -68,8 +68,8 @@ func TestPositionalClaims(t *testing.T) {
 }
 
 func TestAdjacentTextKeepsBoundaries(t *testing.T) {
-	count := core.NewSignal(3)
-	tree := func() core.Node { return h.P(h.Text("Count: "), h.TextS(count)) }
+	count := engine.NewSignal(3)
+	tree := func() engine.Node { return h.P(h.Text("Count: "), h.TextS(count)) }
 	html, _ := ssr.New().Render(tree())
 	if !strings.Contains(html, "Count: <!---->3") {
 		t.Fatalf("no separator between adjacent texts: %s", html)
@@ -89,7 +89,7 @@ func TestAdjacentTextKeepsBoundaries(t *testing.T) {
 // A different tree on the client is reported, with the node id.
 func TestMismatchIsReported(t *testing.T) {
 	html, _ := ssr.New().Render(h.Div(h.P(h.Text("server"))))
-	_, mismatches := hydratetest.Claim(html, hydrate(func() core.Node { return h.Div(h.Span(h.Text("client"))) }))
+	_, mismatches := hydratetest.Claim(html, hydrate(func() engine.Node { return h.Div(h.Span(h.Text("client"))) }))
 	if len(mismatches) == 0 || !strings.Contains(mismatches[0], "expected <span>, server rendered <p>") {
 		t.Fatalf("mismatches = %v", mismatches)
 	}

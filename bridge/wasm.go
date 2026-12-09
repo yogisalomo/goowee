@@ -10,7 +10,9 @@ import (
 	"unsafe"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/internal/dom"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/host"
 	"github.com/yogisalomo/goowee/internal/jsonlite"
 	"github.com/yogisalomo/goowee/internal/version"
@@ -52,14 +54,14 @@ func protocolMatches() bool {
 	if g.Type() != js.TypeObject {
 		return true
 	}
-	if v := g.Get("protocolVersion"); v.Type() == js.TypeNumber && v.Int() == core.ProtocolVersion {
+	if v := g.Get("protocolVersion"); v.Type() == js.TypeNumber && v.Int() == engine.ProtocolVersion {
 		return true
 	}
 	if fn := g.Get("protocolMismatch"); fn.Type() == js.TypeFunction {
-		fn.Invoke(version.Module, core.ProtocolVersion)
+		fn.Invoke(version.Module, engine.ProtocolVersion)
 	} else {
 		js.Global().Get("console").Call("error",
-			"goowee: this page serves a goowee.js older than the app (protocol "+strconv.Itoa(core.ProtocolVersion)+
+			"goowee: this page serves a goowee.js older than the app (protocol "+strconv.Itoa(engine.ProtocolVersion)+
 				" expected); run `go run github.com/yogisalomo/goowee/cmd/goowee assets ./web` to copy the matching assets")
 	}
 	return false
@@ -87,7 +89,7 @@ func initObservability() {
 }
 
 func initLogSink() {
-	core.SetLogSink(func(e core.LogEntry) {
+	engine.SetLogSink(func(e core.LogEntry) {
 		payload := map[string]any{
 			"kind":    string(e.Kind),
 			"message": e.Message,
@@ -103,8 +105,8 @@ func initLogSink() {
 // initBridge wires the render loop to the JS runtime: it registers the event
 // dispatcher, announces the event types the app listens for, and drives one
 // requestAnimationFrame flush whenever work appears.
-func initBridge(sched *core.Scheduler, registry *dom.NodeRegistry, tr *transport) {
-	core.SetFileReader(readFile)
+func initBridge(sched *engine.Scheduler, registry *dom.NodeRegistry, tr *transport) {
+	engine.SetFileReader(readFile)
 
 	// The result is packed into one number (dom.DispatchBits): a map costs a
 	// quarter more per call (#132). A goowee.js from before 0.3.0 reads an
@@ -151,7 +153,7 @@ func initBridge(sched *core.Scheduler, registry *dom.NodeRegistry, tr *transport
 // page's goowee.js can, through the goowee_frame export (#133), which skips
 // syscall/js's callback machinery.
 type frameLoop struct {
-	sched     *core.Scheduler
+	sched     *engine.Scheduler
 	tr        *transport
 	scheduled bool // a frame is requested and hasn't run yet
 	inFrame   bool // the frame callback is running
@@ -168,7 +170,7 @@ type frameLoop struct {
 // loop is the running frame loop, for the goowee_frame export.
 var loop *frameLoop
 
-func startScheduler(sched *core.Scheduler, tr *transport, viaExports bool) {
+func startScheduler(sched *engine.Scheduler, tr *transport, viaExports bool) {
 	global := js.Global()
 	l := &frameLoop{sched: sched, tr: tr}
 	loop = l
@@ -317,7 +319,7 @@ func newTransport() *transport {
 
 // send applies muts in the runtime and returns what it answered: the replies
 // to the batch's reads, as JSON, or undefined.
-func (t *transport) send(muts []core.Mutation) js.Value {
+func (t *transport) send(muts []engine.Mutation) js.Value {
 	if t.apply.IsUndefined() {
 		data, dropped := dom.EncodeBatch(muts)
 		dom.LogDropped(dropped)
@@ -357,7 +359,7 @@ func (t *transport) fit(n int) {
 // sendMutations sends a frame to the runtime: the DOM batch first, then each
 // canvas draw (ref.Draw, canvas.View) as raw bytes, so a draw sees the frame's
 // DOM — a <canvas> created in the same frame exists by then.
-func sendMutations(sched *core.Scheduler, tr *transport, muts []core.Mutation) {
+func sendMutations(sched *engine.Scheduler, tr *transport, muts []engine.Mutation) {
 	muts, draws := dom.SplitDraws(muts)
 	if len(muts) > 0 {
 		applyBatch(sched, tr, muts)
@@ -370,14 +372,14 @@ func sendMutations(sched *core.Scheduler, tr *transport, muts []core.Mutation) {
 // applyBatch applies a batch and delivers the replies to any reads (ref.Get)
 // it carried: the runtime returns them as JSON once every write in the batch
 // is in the DOM. The callbacks run here, on the render loop.
-func applyBatch(sched *core.Scheduler, tr *transport, muts []core.Mutation) {
+func applyBatch(sched *engine.Scheduler, tr *transport, muts []engine.Mutation) {
 	deliverReplies(sched, tr.send(muts))
 }
 
 // deliverReplies runs the callbacks of the reads a batch carried, given the
 // runtime's answer: the return value of applying it, or, when Go runs in a
 // worker, the page's later "replies" message (goowee.resolveReads, #158).
-func deliverReplies(sched *core.Scheduler, ret js.Value) {
+func deliverReplies(sched *engine.Scheduler, ret js.Value) {
 	if ret.Type() != js.TypeString {
 		return
 	}
@@ -428,7 +430,7 @@ var (
 
 // sendDraw copies a goowee/canvas buffer into JS memory in one copy and hands
 // it to the runtime's replayer (goowee.draw), which issues the canvas calls.
-func sendDraw(m core.Mutation) {
+func sendDraw(m engine.Mutation) {
 	cmds, _ := m.Value.([]uint32)
 	if len(cmds) == 0 {
 		return
@@ -438,9 +440,9 @@ func sendDraw(m core.Mutation) {
 		g := js.Global().Get("goowee")
 		drawFn = g.Get("draw")
 		v := g.Get("canvasVersion")
-		drawOK = drawFn.Type() == js.TypeFunction && v.Type() == js.TypeNumber && v.Int() == core.DrawVersion
+		drawOK = drawFn.Type() == js.TypeFunction && v.Type() == js.TypeNumber && v.Int() == engine.DrawVersion
 		if !drawOK {
-			core.Log(core.LogWarn, "this page's goowee.js can't draw goowee/canvas buffers; serve the goowee.js of the same version", map[string]any{"want": core.DrawVersion})
+			core.Log(core.LogWarn, "this page's goowee.js can't draw goowee/canvas buffers; serve the goowee.js of the same version", map[string]any{"want": engine.DrawVersion})
 		}
 	}
 	if !drawOK {

@@ -4,12 +4,13 @@ import (
 	"testing"
 
 	. "github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 func TestTransitionNamesFindsNestedRootsInOneWalk(t *testing.T) {
-	row := Div(ID("row"), Transition("fade"), Text("row"))
+	row := Div(ID("row"), Transition("fade"), Text("row")).(*engine.ElementNode)
 	row.ID = 1 // runtime node id, assigned by the walker in a real render
-	plain := Div(ID("plain"), Text("plain"))
+	plain := Div(ID("plain"), Text("plain")).(*engine.ElementNode)
 	plain.ID = 2
 	tree := Div(
 		Fragment(row),

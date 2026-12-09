@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 var (
@@ -38,9 +40,9 @@ func Enable() {
 	}
 	mu.Unlock()
 	wireHooks()
-	core.SetDevChecks(true) // report undeclared signal dependencies (#74)
-	core.SetSignalWriteHook(recordChange)
-	for _, n := range core.TakeEarlyNames() { // a store in a package-level var
+	engine.SetDevChecks(true) // report undeclared signal dependencies (#74)
+	engine.SetSignalWriteHook(recordChange)
+	for _, n := range engine.TakeEarlyNames() { // a store in a package-level var
 		NameSignal(n.Signal, n.Name)
 	}
 }
@@ -108,8 +110,8 @@ func register(sig core.SignalAccessor, kind string) signalMeta {
 	}
 	nextSignalID++
 	path := ""
-	if core.CurrentComponentPath != nil {
-		path = core.CurrentComponentPath()
+	if engine.CurrentComponentPath != nil {
+		path = engine.CurrentComponentPath()
 	}
 	m := signalMeta{
 		ID:        nextSignalID,
@@ -198,7 +200,7 @@ func formatValue(v any) string {
 		}
 		return err.Error()
 	}
-	return core.FormatValueFields(v) // a struct with its field names, when fmt is linked
+	return engine.FormatValueFields(v) // a struct with its field names, when fmt is linked
 }
 
 func walkNode(n core.Node) any {
@@ -206,7 +208,7 @@ func walkNode(n core.Node) any {
 		return nil
 	}
 	switch v := n.(type) {
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		node := map[string]any{
 			"type": "component",
 			"name": v.Name,
@@ -219,7 +221,7 @@ func walkNode(n core.Node) any {
 			node["children"] = walkChildren(v.Prev)
 		}
 		return node
-	case *core.ScopeNode:
+	case *engine.ScopeNode:
 		node := map[string]any{
 			"type": "scope",
 			"deps": depIDs(v.Deps),
@@ -228,7 +230,7 @@ func walkNode(n core.Node) any {
 			node["children"] = walkChildren(v.Prev)
 		}
 		return node
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		node := map[string]any{
 			"type": "element",
 			"tag":  v.Tag,
@@ -238,7 +240,7 @@ func walkNode(n core.Node) any {
 			node["children"] = walkChildList(v.Children)
 		}
 		return node
-	case *core.TextNode:
+	case *engine.TextNode:
 		// Bound text shows its current text and its signal, not the signal
 		// itself (which JSON wrote as {}).
 		if sig, ok := v.Value.(core.SignalAccessor); ok {
@@ -254,18 +256,18 @@ func walkNode(n core.Node) any {
 			"id":    v.ID,
 			"value": formatValue(v.Value),
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		return map[string]any{
 			"type":     "fragment",
 			"children": walkChildList(v.Children),
 		}
-	case *core.ErrorBoundaryNode:
+	case *engine.ErrorBoundaryNode:
 		node := map[string]any{"type": "error_boundary"}
 		if v.Prev != nil {
 			node["children"] = walkChildren(v.Prev)
 		}
 		return node
-	case *core.PortalNode:
+	case *engine.PortalNode:
 		node := map[string]any{
 			"type":   "portal",
 			"target": v.Target,
@@ -281,7 +283,7 @@ func walkNode(n core.Node) any {
 
 func walkChildren(n core.Node) any {
 	switch v := n.(type) {
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		return walkChildList(v.Children)
 	default:
 		child := walkNode(n)
@@ -302,7 +304,7 @@ func walkChildList(children []core.Node) []any {
 	return out
 }
 
-func frameHooks(frame *core.ComponentFrame) []map[string]any {
+func frameHooks(frame *engine.ComponentFrame) []map[string]any {
 	var hooks []map[string]any
 	for _, h := range frame.Hooks {
 		switch v := h.(type) {

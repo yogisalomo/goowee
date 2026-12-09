@@ -2,15 +2,17 @@ package ssr
 
 import (
 	"fmt"
-	"github.com/yogisalomo/goowee/core"
-	"github.com/yogisalomo/goowee/h"
-	"github.com/yogisalomo/goowee/hooks"
-	"github.com/yogisalomo/goowee/internal/dom"
-	"github.com/yogisalomo/goowee/internal/hydratetest"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/dom"
+	"github.com/yogisalomo/goowee/internal/engine"
+	"github.com/yogisalomo/goowee/internal/hydratetest"
 )
 
 func TestSSRBindingHelpers(t *testing.T) {
@@ -52,11 +54,11 @@ func TestSSRBindingHelpers(t *testing.T) {
 }
 
 func TestSSRRender(t *testing.T) {
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag:   "div",
-		Attrs: []core.Attr{{Name: "class", Value: "greeting"}},
+		Attrs: []engine.Attr{{Name: "class", Value: "greeting"}},
 		Children: []core.Node{
-			&core.TextNode{Value: "hello"},
+			&engine.TextNode{Value: "hello"},
 		},
 	}
 	r := New()
@@ -76,11 +78,11 @@ func TestSSRRender(t *testing.T) {
 // it as a property; SSR used to leave the element empty until an update).
 func TestSSRBoundTextContent(t *testing.T) {
 	count := core.NewSignal(7)
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag:   "button",
-		Attrs: []core.Attr{{Name: "class", Value: "btn"}},
-		Binds: []core.Bind{{
-			Target: core.BindToProp, Name: "textContent", Signal: count,
+		Attrs: []engine.Attr{{Name: "class", Value: "btn"}},
+		Binds: []engine.Bind{{
+			Target: engine.BindToProp, Name: "textContent", Signal: count,
 		}},
 	}
 	html, _ := New().Render(n)
@@ -90,10 +92,10 @@ func TestSSRBoundTextContent(t *testing.T) {
 }
 
 func TestSSRFragment(t *testing.T) {
-	n := &core.FragmentNode{
+	n := &engine.FragmentNode{
 		Children: []core.Node{
-			&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "a"}}},
-			&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "b"}}},
+			&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "a"}}},
+			&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "b"}}},
 		},
 	}
 	r := New()
@@ -105,10 +107,10 @@ func TestSSRFragment(t *testing.T) {
 
 func TestSSRTextNodeSignal(t *testing.T) {
 	label := core.NewSignal("hello")
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag: "p",
 		Children: []core.Node{
-			&core.TextNode{Value: label},
+			&engine.TextNode{Value: label},
 		},
 	}
 	html, _ := New().Render(n)
@@ -119,9 +121,9 @@ func TestSSRTextNodeSignal(t *testing.T) {
 
 func TestSSRComponentNode(t *testing.T) {
 	comp := core.Component("MyComp", func() core.Node {
-		return &core.ElementNode{
+		return &engine.ElementNode{
 			Tag:   "p",
-			Attrs: []core.Attr{{Name: "class", Value: "comp"}},
+			Attrs: []engine.Attr{{Name: "class", Value: "comp"}},
 		}
 	})
 	r := New()
@@ -135,11 +137,11 @@ func TestSSRComponentNode(t *testing.T) {
 }
 
 func TestSSRScopeNode(t *testing.T) {
-	comp := core.ScopeNode{
+	comp := engine.ScopeNode{
 		Render: func() core.Node {
-			return &core.ElementNode{
+			return &engine.ElementNode{
 				Tag:   "p",
-				Attrs: []core.Attr{{Name: "class", Value: "scoped"}},
+				Attrs: []engine.Attr{{Name: "class", Value: "scoped"}},
 			}
 		},
 	}
@@ -160,10 +162,10 @@ func TestSSRHydrationClaimsEveryNode(t *testing.T) {
 		return core.Component("IDTest", func() core.Node {
 			count, _ := hooks.UseState(0)
 			return h.Div(
-				&core.ElementNode{
+				&engine.ElementNode{
 					Tag:   "span",
-					Attrs: []core.Attr{{Name: "class", Value: "test"}},
-					Binds: []core.Bind{{Target: core.BindToProp, Name: "textContent", Signal: count}},
+					Attrs: []engine.Attr{{Name: "class", Value: "test"}},
+					Binds: []engine.Bind{{Target: engine.BindToProp, Name: "textContent", Signal: count}},
 				},
 				h.Text("a"), h.TextS(count), h.P(h.Text("b")),
 			)
@@ -190,10 +192,10 @@ func TestSSRRawSHydrates(t *testing.T) {
 	muts, _ := r.Render(app())
 	rawID := 0
 	for _, m := range muts {
-		if m.Type == core.MutSetProperty && m.Key == "innerHTML" {
+		if m.Type == engine.MutSetProperty && m.Key == "innerHTML" {
 			t.Fatalf("hydration rewrote the server's raw HTML: %v", m)
 		}
-		if m.Type == core.MutHydrate && m.Val() == "div" {
+		if m.Type == engine.MutHydrate && m.Val() == "div" {
 			rawID = m.NodeID
 		}
 	}
@@ -208,7 +210,7 @@ func TestSSRRawSHydrates(t *testing.T) {
 }
 
 func TestSSREscapeHTML(t *testing.T) {
-	n := &core.TextNode{Value: "a < b & c > d"}
+	n := &engine.TextNode{Value: "a < b & c > d"}
 	r := New()
 	html, _ := r.Render(n)
 	if !strings.Contains(html, "&lt;") || !strings.Contains(html, "&amp;") || !strings.Contains(html, "&gt;") {
@@ -217,9 +219,9 @@ func TestSSREscapeHTML(t *testing.T) {
 }
 
 func TestAttrEscaping(t *testing.T) {
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag:   "div",
-		Attrs: []core.Attr{{Name: "title", Value: `he said "hello"`}},
+		Attrs: []engine.Attr{{Name: "title", Value: `he said "hello"`}},
 	}
 	r := New()
 	html, _ := r.Render(n)
@@ -229,7 +231,7 @@ func TestAttrEscaping(t *testing.T) {
 }
 
 func TestVoidElements(t *testing.T) {
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag: "br",
 	}
 	r := New()
@@ -241,9 +243,9 @@ func TestVoidElements(t *testing.T) {
 		t.Fatalf("expected void element to end with >, got %s", html)
 	}
 
-	input := &core.ElementNode{
+	input := &engine.ElementNode{
 		Tag:   "input",
-		Attrs: []core.Attr{{Name: "type", Value: "text"}},
+		Attrs: []engine.Attr{{Name: "type", Value: "text"}},
 	}
 	html2, _ := r.Render(input)
 	if strings.Contains(html2, "</input>") {
@@ -252,9 +254,9 @@ func TestVoidElements(t *testing.T) {
 }
 
 func TestBoolPropsAsAttributes(t *testing.T) {
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag: "input",
-		Props: []core.Prop{
+		Props: []engine.Prop{
 			{Name: "disabled", Value: true},
 		},
 	}
@@ -264,9 +266,9 @@ func TestBoolPropsAsAttributes(t *testing.T) {
 		t.Fatalf("expected disabled attribute, got %s", html)
 	}
 
-	n2 := &core.ElementNode{
+	n2 := &engine.ElementNode{
 		Tag: "input",
-		Props: []core.Prop{
+		Props: []engine.Prop{
 			{Name: "disabled", Value: false},
 		},
 	}
@@ -275,9 +277,9 @@ func TestBoolPropsAsAttributes(t *testing.T) {
 		t.Fatalf("expected no disabled attribute when false, got %s", html2)
 	}
 
-	n3 := &core.ElementNode{
+	n3 := &engine.ElementNode{
 		Tag: "input",
-		Props: []core.Prop{
+		Props: []engine.Prop{
 			{Name: "readOnly", Value: true},
 		},
 	}
@@ -289,10 +291,10 @@ func TestBoolPropsAsAttributes(t *testing.T) {
 
 func TestBindSerialization(t *testing.T) {
 	sig := core.NewSignal("hello")
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag: "div",
-		Binds: []core.Bind{{
-			Target: core.BindToAttr, Name: "title", Signal: sig,
+		Binds: []engine.Bind{{
+			Target: engine.BindToAttr, Name: "title", Signal: sig,
 		}},
 	}
 	r := New()
@@ -308,10 +310,10 @@ func TestBindSerialization(t *testing.T) {
 func TestConcurrentServerRendersNoRace(t *testing.T) {
 	build := func(n int) core.Node {
 		return core.Component("Outer", func() core.Node {
-			return &core.ElementNode{Tag: "div", Children: []core.Node{
+			return &engine.ElementNode{Tag: "div", Children: []core.Node{
 				core.Component("Inner", func() core.Node {
-					return &core.ElementNode{Tag: "span", Children: []core.Node{
-						&core.TextNode{Value: fmt.Sprintf("n=%d", n)},
+					return &engine.ElementNode{Tag: "span", Children: []core.Node{
+						&engine.TextNode{Value: fmt.Sprintf("n=%d", n)},
 					}}
 				}),
 			}}
@@ -348,7 +350,7 @@ func TestServerRenderSkipsEffects(t *testing.T) {
 			atomic.AddInt32(&ran, 1)
 			return nil
 		})
-		return &core.ElementNode{Tag: "div", Children: []core.Node{&core.TextNode{Value: "x"}}}
+		return &engine.ElementNode{Tag: "div", Children: []core.Node{&engine.TextNode{Value: "x"}}}
 	})
 
 	html, _ := New().Render(comp)

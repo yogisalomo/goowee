@@ -34,6 +34,7 @@ import (
 	"github.com/yogisalomo/goowee/canvas"
 	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/internal/dom"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/storage"
 )
 
@@ -56,15 +57,15 @@ func Render(t testing.TB, n core.Node) *Screen {
 	// Animations advance only when the test says so (Frame), so Flush
 	// settles even while something animates.
 	s.r.Scheduler.ManualFrames = true
-	core.SetActiveScheduler(s.r.Scheduler)
-	core.SetFileReader(s.readFile)
+	engine.SetActiveScheduler(s.r.Scheduler)
+	engine.SetFileReader(s.readFile)
 	muts, _ := s.r.Render(n)
 	s.r.Scheduler.Enqueue(muts...)
 	s.Flush()
 	t.Cleanup(func() {
 		s.Unmount()
-		core.SetActiveScheduler(nil)
-		core.SetFileReader(nil)
+		engine.SetActiveScheduler(nil)
+		engine.SetFileReader(nil)
 		// goowee/storage is in memory here; start the next test empty.
 		storage.Local.Clear()
 		storage.Session.Clear()

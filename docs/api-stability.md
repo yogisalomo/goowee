@@ -31,38 +31,23 @@ These are the supported API. Import them freely.
 | `bridge`  | The client entry point: `bridge.Run(node)`. |
 | `devtools`| Optional dev-mode inspector: `devtools.Enable()`, `devtools.Snapshot()`, `devtools.Changes()`. |
 | `gooweetest` | Headless component tests: `gooweetest.Render(t, node)` → a `Screen` to find, click, type, flush; `NewFakeNet` fakes `net`. |
-| `core`    | **Only the subset listed below.** |
+| `core`    | Signals (`Signal`, `NewSignal`, `Computed`, `Derive`, `Batch`, `Schedule`, …), `Node`, `Item`, `Component`, `ComponentWithProps`, `SetKey`, `Context`, `List`, `EventData`, `File`, `EventFilter`, `Ref`, `Log`, `FormatValue`, `UseFmt`, `UseJSON`. |
 
-### The public subset of `core`
+### Nodes are opaque
 
-`core` is a leaf package that mixes the public reactive API with framework
-internals (the renderer contract, scheduler, mutation types, component-frame
-stack, node structs). Only these identifiers are public:
-
-- **Reactivity:** `Signal[T]` (incl. `Peek`, `Named`), `NewSignal`, `Computed`,
-  `SignalAccessor`, `Batch`, `Schedule` (off-loop updates).
-- **Composition:** `Node`, `Component`, `ComponentWithProps`, `ComponentNode`,
-  `SetKey`, `Context` (`NewContext`, `Provide`, `Use`).
-- **Events / misc:** `EventData` (+ `Touch`, `File`), `Ref` (incl. `Draw`), `SVGNamespace`, `ProtocolVersion`, `DrawVersion`.
-
-Everything else exported from `core` — `Scheduler`, `RenderContext`,
-`BindingRegistry`, `Mutation`/`MutationType`, `ComponentFrame`, `PushComponent`/
-`PopComponent`, `SaveFrameStack`/`RestoreFrameStack`, `CurrentComponent`,
-`CurrentEnv`, `UseContext`, `SetActiveScheduler`, `FlatTree`, `CollectIDs`, the
-devtools wiring (`RegisterSignalHook`, `NameSignalHook`, `SetSignalWriteHook`,
-`TakeEarlyNames`, …), the
-concrete node structs (`ElementNode`, `TextNode`, …), `Bind`/`Attr`/`Prop`/
-`Handler` — exists **only because the renderer packages share it across package
-boundaries**. It is not part of the v0 contract; do not depend on it. (It stays
-exported rather than hidden because Go's `internal/` visibility works per package,
-not per identifier, and splitting `core` into public/internal halves is a larger
-refactor tracked separately.)
+`core.Node` and `core.Item` are interfaces that only goowee implements. Build
+nodes with `h` (and `core.Component`, `core.ComponentWithProps`), keep them as
+`core.Node`, and pass them on: `h`'s constructors, `router`'s links and routes,
+and `hooks.UseScope` all return `core.Node`. The structs behind them, with the
+fields the renderers read, are in `internal/engine`.
 
 ## Internal — do not import
 
+Everything under `internal/` is closed to other modules: the Go toolchain
+**prevents** importing it. That includes `internal/engine` (the reactive core,
+the scheduler and its mutations, component frames, the node structs) and
 `internal/dom` (the DOM renderer, diff/reconciliation, hydration, and event
-registry) is under `internal/`, so the Go toolchain **prevents** any module
-outside goowee from importing it. There is no supported way to drive the renderer
+registry). There is no supported way to drive the renderer
 directly; go through `bridge.Run` on the client, `ssr` on the server, and
 `gooweetest` in tests.
 

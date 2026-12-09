@@ -7,31 +7,31 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // boundUpdates mounts n elements, each with a bound class (string), a bound
 // numeric attribute (float64) and bound text (int), and returns a function
 // that sets every signal once and flushes the frame.
-func boundUpdates(r *DOMRenderer, n int) func(step int) []core.Mutation {
-	cls := make([]*core.Signal[string], n)
-	xs := make([]*core.Signal[float64], n)
-	counts := make([]*core.Signal[int], n)
+func boundUpdates(r *DOMRenderer, n int) func(step int) []engine.Mutation {
+	cls := make([]*engine.Signal[string], n)
+	xs := make([]*engine.Signal[float64], n)
+	counts := make([]*engine.Signal[int], n)
 	labels := make([]string, 16)
 	for i := range labels {
 		labels[i] = fmt.Sprintf("c%d", i)
 	}
-	var items []core.Item
+	var items []engine.Item
 	for i := 0; i < n; i++ {
-		cls[i], xs[i], counts[i] = core.NewSignal(""), core.NewSignal(0.0), core.NewSignal(0)
+		cls[i], xs[i], counts[i] = engine.NewSignal(""), engine.NewSignal(0.0), engine.NewSignal(0)
 		items = append(items, h.Span(h.ClassS(cls[i]), h.BindAttr("data-x", xs[i]), h.TextS(counts[i])))
 	}
 	muts, _ := r.Render(h.Div(items...))
 	_ = muts
 	r.Scheduler.Flush()
-	return func(step int) []core.Mutation {
-		core.Batch(func() {
+	return func(step int) []engine.Mutation {
+		engine.Batch(func() {
 			for i := 0; i < n; i++ {
 				cls[i].Set(labels[(i+step)%len(labels)])
 				xs[i].Set(float64(step) + 0.5)

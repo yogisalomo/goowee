@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 type listRow struct {
@@ -23,10 +23,10 @@ func TestAllocBudgetListOps(t *testing.T) {
 		for i := range items {
 			items[i] = listRow{i, "row"}
 		}
-		list := core.NewList(func(r listRow) int { return r.ID }, items...)
+		list := engine.NewList(func(r listRow) int { return r.ID }, items...)
 		r := New()
-		r.Render(h.Ul(h.ForList(list, func(it *core.Signal[listRow]) core.Node {
-			return h.Li(h.TextS(core.Computed([]core.SignalAccessor{it}, func() string { return it.Get().Text })))
+		r.Render(h.Ul(h.ForList(list, func(it *engine.Signal[listRow]) engine.Node {
+			return h.Li(h.TextS(engine.Computed([]engine.SignalAccessor{it}, func() string { return it.Get().Text })))
 		})))
 		r.Scheduler.Flush()
 		next := n

@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // Resource is the state of an async load. Data holds the last successful value
@@ -61,9 +63,9 @@ func useResource[T any](deps []core.SignalAccessor, fetch func(ctx context.Conte
 		Err:     core.NewSignal[error](nil),
 		fetch:   fetch,
 	}
-	core.RegisterSignal(r.Data, "resource.data")
-	core.RegisterSignal(r.Loading, "resource.loading")
-	core.RegisterSignal(r.Err, "resource.err")
+	engine.RegisterSignal(r.Data, "resource.data")
+	engine.RegisterSignal(r.Loading, "resource.loading")
+	engine.RegisterSignal(r.Err, "resource.err")
 	OnMount(func() func() {
 		if initial == nil {
 			r.load()

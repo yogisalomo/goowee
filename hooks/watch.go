@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/runtime"
 )
 
@@ -24,7 +25,7 @@ func Watch(deps []core.SignalAccessor, fn func()) {
 	for _, dep := range deps {
 		unsubs = append(unsubs, dep.Subscribe(trigger))
 	}
-	core.RegisterDisposer(func() {
+	engine.RegisterDisposer(func() {
 		stop()
 		for _, u := range unsubs {
 			if u != nil {

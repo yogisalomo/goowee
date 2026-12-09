@@ -4,8 +4,10 @@ import (
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/internal/dom"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 func TestNewRouter(t *testing.T) {
@@ -37,7 +39,7 @@ func TestNavigateCallsNavFn(t *testing.T) {
 
 func TestLink(t *testing.T) {
 	r := New("/")
-	link := r.Link("/counter", "Counter")
+	link := r.Link("/counter", "Counter").(*engine.ElementNode)
 	if link.Tag != "a" {
 		t.Fatalf("expected a, got %s", link.Tag)
 	}
@@ -52,13 +54,13 @@ func TestRouteExactMatch(t *testing.T) {
 	scope := r.Route(map[string]func() core.Node{
 		"/": func() core.Node {
 			rendered = "home"
-			return &core.ElementNode{Tag: "h1"}
+			return &engine.ElementNode{Tag: "h1"}
 		},
 		"/counter": func() core.Node {
 			rendered = "counter"
-			return &core.ElementNode{Tag: "div"}
+			return &engine.ElementNode{Tag: "div"}
 		},
-	})
+	}).(*engine.ScopeNode)
 	scope.Render()
 	if rendered != "counter" {
 		t.Fatalf("expected counter, got %s", rendered)
@@ -69,14 +71,14 @@ func TestRouteNoMatchReturns404(t *testing.T) {
 	r := New("/unknown")
 	scope := r.Route(map[string]func() core.Node{
 		"/": func() core.Node {
-			return &core.ElementNode{Tag: "h1"}
+			return &engine.ElementNode{Tag: "h1"}
 		},
-	})
+	}).(*engine.ScopeNode)
 	result := scope.Render()
 	if result == nil {
 		t.Fatal("expected non-nil 404 node")
 	}
-	if el, ok := result.(*core.ElementNode); !ok || el.Tag == "h1" {
+	if el, ok := result.(*engine.ElementNode); !ok || el.Tag == "h1" {
 		t.Fatalf("expected 404 fallback, got %T", result)
 	}
 }
@@ -123,7 +125,7 @@ func TestLinkNavigatesOnlyOnPlainClick(t *testing.T) {
 }
 
 func TestLinkAcceptsExtraItems(t *testing.T) {
-	link := New("/").Link("/about", "About", h.Class("nav"), h.AriaCurrent("page"))
+	link := New("/").Link("/about", "About", h.Class("nav"), h.AriaCurrent("page")).(*engine.ElementNode)
 	var class, current string
 	for _, a := range link.Attrs {
 		switch a.Name {
@@ -141,9 +143,9 @@ func TestLinkAcceptsExtraItems(t *testing.T) {
 func TestRouteDeterministicPrefixMatch(t *testing.T) {
 	newRoutes := func(hits map[string]int) map[string]func() core.Node {
 		return map[string]func() core.Node{
-			"/docs/*":     func() core.Node { hits["docs"]++; return &core.ElementNode{Tag: "div"} },
-			"/docs/api/*": func() core.Node { hits["api"]++; return &core.ElementNode{Tag: "section"} },
-			"/*":          func() core.Node { hits["root"]++; return &core.ElementNode{Tag: "main"} },
+			"/docs/*":     func() core.Node { hits["docs"]++; return &engine.ElementNode{Tag: "div"} },
+			"/docs/api/*": func() core.Node { hits["api"]++; return &engine.ElementNode{Tag: "section"} },
+			"/*":          func() core.Node { hits["root"]++; return &engine.ElementNode{Tag: "main"} },
 		}
 	}
 
@@ -159,7 +161,7 @@ func TestRouteDeterministicPrefixMatch(t *testing.T) {
 		for i := 0; i < 50; i++ {
 			hits := map[string]int{}
 			r := New(path)
-			r.Route(newRoutes(hits)).Render()
+			r.Route(newRoutes(hits)).(*engine.ScopeNode).Render()
 			if hits[want] != 1 {
 				t.Fatalf("path %s: expected %q to match once, got %v", path, want, hits)
 			}
@@ -175,9 +177,9 @@ func TestRouteExactBeatsPrefix(t *testing.T) {
 	got := ""
 	r := New("/docs")
 	r.Route(map[string]func() core.Node{
-		"/docs":   func() core.Node { got = "exact"; return &core.ElementNode{Tag: "div"} },
-		"/docs/*": func() core.Node { got = "prefix"; return &core.ElementNode{Tag: "section"} },
-	}).Render()
+		"/docs":   func() core.Node { got = "exact"; return &engine.ElementNode{Tag: "div"} },
+		"/docs/*": func() core.Node { got = "prefix"; return &engine.ElementNode{Tag: "section"} },
+	}).(*engine.ScopeNode).Render()
 	if got != "exact" {
 		t.Fatalf("expected exact match to win, got %q", got)
 	}
@@ -189,9 +191,9 @@ func TestRouteParamMatch(t *testing.T) {
 	r.Route(map[string]func() core.Node{
 		"/users/:uid/posts/:pid": func() core.Node {
 			got = "match"
-			return &core.ElementNode{Tag: "div"}
+			return &engine.ElementNode{Tag: "div"}
 		},
-	}).Render()
+	}).(*engine.ScopeNode).Render()
 	if got != "match" {
 		t.Fatal("expected param route to match")
 	}
@@ -204,9 +206,9 @@ func TestRouteExactBeatsParam(t *testing.T) {
 	got := ""
 	r := New("/todos/new")
 	r.Route(map[string]func() core.Node{
-		"/todos/new": func() core.Node { got = "exact"; return &core.ElementNode{Tag: "div"} },
-		"/todos/:id": func() core.Node { got = "param"; return &core.ElementNode{Tag: "span"} },
-	}).Render()
+		"/todos/new": func() core.Node { got = "exact"; return &engine.ElementNode{Tag: "div"} },
+		"/todos/:id": func() core.Node { got = "param"; return &engine.ElementNode{Tag: "span"} },
+	}).(*engine.ScopeNode).Render()
 	if got != "exact" {
 		t.Fatalf("expected exact /todos/new to win, got %q", got)
 	}
@@ -216,9 +218,9 @@ func TestRouteParamMoreLiteralsWin(t *testing.T) {
 	got := ""
 	r := New("/x/y")
 	r.Route(map[string]func() core.Node{
-		"/:a/:b": func() core.Node { got = "generic"; return &core.ElementNode{Tag: "div"} },
-		"/x/:b":  func() core.Node { got = "specific"; return &core.ElementNode{Tag: "span"} },
-	}).Render()
+		"/:a/:b": func() core.Node { got = "generic"; return &engine.ElementNode{Tag: "div"} },
+		"/x/:b":  func() core.Node { got = "specific"; return &engine.ElementNode{Tag: "span"} },
+	}).(*engine.ScopeNode).Render()
 	if got != "specific" {
 		t.Fatalf("more-literal route should win, got %q", got)
 	}
@@ -228,8 +230,8 @@ func TestRouteParamSegmentCountMustMatch(t *testing.T) {
 	got := "none"
 	r := New("/users/1/extra")
 	r.Route(map[string]func() core.Node{
-		"/users/:id": func() core.Node { got = "match"; return &core.ElementNode{Tag: "div"} },
-	}).Render()
+		"/users/:id": func() core.Node { got = "match"; return &engine.ElementNode{Tag: "div"} },
+	}).(*engine.ScopeNode).Render()
 	if got != "none" {
 		t.Fatalf("param route should not match a different segment count, got %q", got)
 	}
@@ -287,14 +289,14 @@ func TestForwardCallsForwardFn(t *testing.T) {
 func TestSubRouteExactPrefix(t *testing.T) {
 	r := New("/dashboard")
 	sub := r.SubRoute("/dashboard", map[string]func() core.Node{
-		"/": func() core.Node { return &core.ElementNode{Tag: "div"} },
+		"/": func() core.Node { return &engine.ElementNode{Tag: "div"} },
 	})
-	scope, ok := sub.(*core.ScopeNode)
+	scope, ok := sub.(*engine.ScopeNode)
 	if !ok {
-		t.Fatalf("expected *core.ScopeNode, got %T", sub)
+		t.Fatalf("expected *engine.ScopeNode, got %T", sub)
 	}
 	result := scope.Render()
-	if _, ok := result.(*core.ElementNode); !ok {
+	if _, ok := result.(*engine.ElementNode); !ok {
 		t.Fatal("expected SubRoute to render when path matches prefix")
 	}
 }
@@ -303,12 +305,12 @@ func TestSubRouteNestedPath(t *testing.T) {
 	r := New("/dashboard/settings")
 	var rendered string
 	sub := r.SubRoute("/dashboard", map[string]func() core.Node{
-		"/":         func() core.Node { rendered = "home"; return &core.ElementNode{Tag: "div"} },
-		"/settings": func() core.Node { rendered = "settings"; return &core.ElementNode{Tag: "section"} },
+		"/":         func() core.Node { rendered = "home"; return &engine.ElementNode{Tag: "div"} },
+		"/settings": func() core.Node { rendered = "settings"; return &engine.ElementNode{Tag: "section"} },
 	})
-	scope, ok := sub.(*core.ScopeNode)
+	scope, ok := sub.(*engine.ScopeNode)
 	if !ok {
-		t.Fatalf("expected *core.ScopeNode, got %T", sub)
+		t.Fatalf("expected *engine.ScopeNode, got %T", sub)
 	}
 	scope.Render()
 	if rendered != "settings" {
@@ -319,14 +321,14 @@ func TestSubRouteNestedPath(t *testing.T) {
 func TestSubRouteNoMatchReturnsEmpty(t *testing.T) {
 	r := New("/other")
 	sub := r.SubRoute("/dashboard", map[string]func() core.Node{
-		"/": func() core.Node { return &core.ElementNode{Tag: "div"} },
+		"/": func() core.Node { return &engine.ElementNode{Tag: "div"} },
 	})
-	scope, ok := sub.(*core.ScopeNode)
+	scope, ok := sub.(*engine.ScopeNode)
 	if !ok {
-		t.Fatalf("expected *core.ScopeNode, got %T", sub)
+		t.Fatalf("expected *engine.ScopeNode, got %T", sub)
 	}
 	result := scope.Render()
-	if _, ok := result.(*core.FragmentNode); !ok {
+	if _, ok := result.(*engine.FragmentNode); !ok {
 		t.Fatalf("expected empty FragmentNode when prefix doesn't match, got %T", result)
 	}
 }
@@ -335,12 +337,12 @@ func TestSubRouteUpdatesOnPathChange(t *testing.T) {
 	r := New("/dashboard")
 	var rendered string
 	sub := r.SubRoute("/dashboard", map[string]func() core.Node{
-		"/":         func() core.Node { rendered = "home"; return &core.ElementNode{Tag: "div"} },
-		"/settings": func() core.Node { rendered = "settings"; return &core.ElementNode{Tag: "section"} },
+		"/":         func() core.Node { rendered = "home"; return &engine.ElementNode{Tag: "div"} },
+		"/settings": func() core.Node { rendered = "settings"; return &engine.ElementNode{Tag: "section"} },
 	})
-	scope, ok := sub.(*core.ScopeNode)
+	scope, ok := sub.(*engine.ScopeNode)
 	if !ok {
-		t.Fatalf("expected *core.ScopeNode, got %T", sub)
+		t.Fatalf("expected *engine.ScopeNode, got %T", sub)
 	}
 	scope.Render()
 	if rendered != "home" {
@@ -357,10 +359,10 @@ func TestSubRouteUpdatesOnPathChange(t *testing.T) {
 func TestGuardPassesWhenTrue(t *testing.T) {
 	var ran bool
 	guarded := Guard(func() bool { return true }, func() core.Node {
-		return &core.ElementNode{Tag: "p"}
+		return &engine.ElementNode{Tag: "p"}
 	}, func() core.Node {
 		ran = true
-		return &core.ElementNode{Tag: "div"}
+		return &engine.ElementNode{Tag: "div"}
 	})
 	guarded()
 	if !ran {
@@ -372,10 +374,10 @@ func TestGuardFallsBackWhenFalse(t *testing.T) {
 	var ran, fellBack bool
 	guarded := Guard(func() bool { return false }, func() core.Node {
 		fellBack = true
-		return &core.ElementNode{Tag: "p"}
+		return &engine.ElementNode{Tag: "p"}
 	}, func() core.Node {
 		ran = true
-		return &core.ElementNode{Tag: "div"}
+		return &engine.ElementNode{Tag: "div"}
 	})
 	guarded()
 	if ran {
@@ -392,12 +394,12 @@ func TestGuardWithRoute(t *testing.T) {
 	authenticated := true
 	var rendered string
 	r.Route(map[string]func() core.Node{
-		"/": func() core.Node { return &core.ElementNode{Tag: "div"} },
+		"/": func() core.Node { return &engine.ElementNode{Tag: "div"} },
 		"/admin": Guard(func() bool { return authenticated },
-			func() core.Node { rendered = "login"; return &core.ElementNode{Tag: "div"} },
-			func() core.Node { rendered = "admin"; return &core.ElementNode{Tag: "div"} },
+			func() core.Node { rendered = "login"; return &engine.ElementNode{Tag: "div"} },
+			func() core.Node { rendered = "admin"; return &engine.ElementNode{Tag: "div"} },
 		),
-	}).Render()
+	}).(*engine.ScopeNode).Render()
 	if rendered != "admin" {
 		t.Fatalf("expected 'admin', got %q", rendered)
 	}
@@ -407,7 +409,7 @@ func TestLazyLoadsOnce(t *testing.T) {
 	loadCount := 0
 	lazy := Lazy(func() func() core.Node {
 		loadCount++
-		return func() core.Node { return &core.ElementNode{Tag: "div"} }
+		return func() core.Node { return &engine.ElementNode{Tag: "div"} }
 	})
 
 	lazy()
@@ -425,12 +427,12 @@ func TestLazyWithRoute(t *testing.T) {
 	var loaded bool
 	r := New("/heavy")
 	r.Route(map[string]func() core.Node{
-		"/": func() core.Node { return &core.ElementNode{Tag: "div"} },
+		"/": func() core.Node { return &engine.ElementNode{Tag: "div"} },
 		"/heavy": Lazy(func() func() core.Node {
 			loaded = true
-			return func() core.Node { return &core.ElementNode{Tag: "section"} }
+			return func() core.Node { return &engine.ElementNode{Tag: "section"} }
 		}),
-	}).Render()
+	}).(*engine.ScopeNode).Render()
 	if !loaded {
 		t.Fatal("expected Lazy route to load when matched")
 	}
@@ -439,8 +441,8 @@ func TestLazyWithRoute(t *testing.T) {
 func TestParamSignalReactive(t *testing.T) {
 	r := New("/todos/1")
 	scope := r.Route(map[string]func() core.Node{
-		"/todos/:id": func() core.Node { return &core.ElementNode{Tag: "div"} },
-	})
+		"/todos/:id": func() core.Node { return &engine.ElementNode{Tag: "div"} },
+	}).(*engine.ScopeNode)
 	scope.Render() // match /todos/1
 	id := r.ParamSignal("id")
 	if id.Get() != "1" || r.Param("id") != "1" {
@@ -480,7 +482,7 @@ func TestBasePathLinkAndNavigate(t *testing.T) {
 	var pushed string
 	r.navFn = func(url string) { pushed = url }
 
-	link := r.Link("/counter", "Counter")
+	link := r.Link("/counter", "Counter").(*engine.ElementNode)
 	if link.Attrs[0].Value != "/goowee/counter" {
 		t.Fatalf("Link href = %q, want /goowee/counter", link.Attrs[0].Value)
 	}
@@ -500,13 +502,13 @@ func TestSubRouteMatchingIsDeterministic(t *testing.T) {
 		r := New("/users/42")
 		var got string
 		sub := r.SubRoute("/users", map[string]func() core.Node{
-			"/:id":       func() core.Node { got = "param"; return &core.ElementNode{Tag: "p"} },
-			"/*":         func() core.Node { got = "wildcard"; return &core.ElementNode{Tag: "p"} },
-			"/:id/edit":  func() core.Node { got = "edit"; return &core.ElementNode{Tag: "p"} },
-			"/new/*":     func() core.Node { got = "new"; return &core.ElementNode{Tag: "p"} },
-			"/:a/:b/*":   func() core.Node { got = "deep"; return &core.ElementNode{Tag: "p"} },
-			"/:x/:y/:z/": func() core.Node { got = "three"; return &core.ElementNode{Tag: "p"} },
-		}).(*core.ScopeNode)
+			"/:id":       func() core.Node { got = "param"; return &engine.ElementNode{Tag: "p"} },
+			"/*":         func() core.Node { got = "wildcard"; return &engine.ElementNode{Tag: "p"} },
+			"/:id/edit":  func() core.Node { got = "edit"; return &engine.ElementNode{Tag: "p"} },
+			"/new/*":     func() core.Node { got = "new"; return &engine.ElementNode{Tag: "p"} },
+			"/:a/:b/*":   func() core.Node { got = "deep"; return &engine.ElementNode{Tag: "p"} },
+			"/:x/:y/:z/": func() core.Node { got = "three"; return &engine.ElementNode{Tag: "p"} },
+		}).(*engine.ScopeNode)
 		sub.Render()
 		if got != "param" {
 			t.Fatalf("run %d: /users/42 should match /:id, got %q", i, got)
@@ -530,19 +532,19 @@ func TestSubRouteMergesAndClearsParams(t *testing.T) {
 	route := r.Route(map[string]func() core.Node{
 		"/org/:org/*": func() core.Node {
 			return r.SubRoute("/org/"+r.Param("org"), map[string]func() core.Node{
-				"/":      func() core.Node { repo = ""; return &core.ElementNode{Tag: "p"} },
-				"/:repo": func() core.Node { repo = r.Param("repo"); return &core.ElementNode{Tag: "p"} },
+				"/":      func() core.Node { repo = ""; return &engine.ElementNode{Tag: "p"} },
+				"/:repo": func() core.Node { repo = r.Param("repo"); return &engine.ElementNode{Tag: "p"} },
 			})
 		},
-	})
-	sub := route.Render().(*core.ScopeNode)
+	}).(*engine.ScopeNode)
+	sub := route.Render().(*engine.ScopeNode)
 	sub.Render()
 	if r.Param("org") != "acme" || repo != "widgets" {
 		t.Fatalf("want org=acme repo=widgets, got org=%q repo=%q", r.Param("org"), repo)
 	}
 
 	r.Path.Set("/org/acme")
-	sub = route.Render().(*core.ScopeNode)
+	sub = route.Render().(*engine.ScopeNode)
 	sub.Render()
 	if r.Param("org") != "acme" || r.Param("repo") != "" {
 		t.Fatalf("after leaving /:repo want org=acme and no repo, got %v", r.Params().Get())
@@ -552,9 +554,9 @@ func TestSubRouteMergesAndClearsParams(t *testing.T) {
 	// own stale keys.
 	r2 := New("/users/7")
 	s2 := r2.SubRoute("/users", map[string]func() core.Node{
-		"/":    func() core.Node { return &core.ElementNode{Tag: "p"} },
-		"/:id": func() core.Node { return &core.ElementNode{Tag: "p"} },
-	}).(*core.ScopeNode)
+		"/":    func() core.Node { return &engine.ElementNode{Tag: "p"} },
+		"/:id": func() core.Node { return &engine.ElementNode{Tag: "p"} },
+	}).(*engine.ScopeNode)
 	s2.Render()
 	if r2.Param("id") != "7" {
 		t.Fatalf("want id=7, got %q", r2.Param("id"))
@@ -572,7 +574,7 @@ func TestLinkToAndSetBasePath(t *testing.T) {
 	if r.BasePath() != "/goowee" {
 		t.Fatalf("trailing slash should be trimmed, got %q", r.BasePath())
 	}
-	a := r.LinkTo("/tutorial", h.Class("brand"), h.Span(h.Text("x")))
+	a := r.LinkTo("/tutorial", h.Class("brand"), h.Span(h.Text("x"))).(*engine.ElementNode)
 	var href string
 	for _, at := range a.Attrs {
 		if at.Name == "href" {
@@ -601,9 +603,9 @@ func TestNavigateSplitsQueryAndFragment(t *testing.T) {
 	view := r.Route(map[string]func() core.Node{
 		"/r/:id": func() core.Node {
 			id, thread = r.Param("id"), r.QueryParam("t")
-			return &core.ElementNode{Tag: "div"}
+			return &engine.ElementNode{Tag: "div"}
 		},
-	})
+	}).(*engine.ScopeNode)
 
 	r.Navigate("/r/2?t=20&q=a%20b#latest")
 	view.Render()
@@ -636,11 +638,11 @@ func TestNavigateSplitsQueryAndFragment(t *testing.T) {
 func TestLinkWithQueryUpdatesSignals(t *testing.T) {
 	r := New("/")
 	view := r.Route(map[string]func() core.Node{
-		"/":      func() core.Node { return &core.ElementNode{Tag: "p"} },
-		"/r/:id": func() core.Node { return &core.ElementNode{Tag: "div"} },
-	})
+		"/":      func() core.Node { return &engine.ElementNode{Tag: "p"} },
+		"/r/:id": func() core.Node { return &engine.ElementNode{Tag: "div"} },
+	}).(*engine.ScopeNode)
 	room, thread := r.ParamSignal("id"), r.QueryParamSignal("t")
-	if href := r.Link("/r/7?t=42", "open").Attrs[0].Value; href != "/r/7?t=42" {
+	if href := r.Link("/r/7?t=42", "open").(*engine.ElementNode).Attrs[0].Value; href != "/r/7?t=42" {
 		t.Fatalf("href %q", href)
 	}
 	r.Navigate("/r/7?t=42") // what a plain click on that link does

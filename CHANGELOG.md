@@ -141,6 +141,29 @@ time. The public surface freezes under semver at v1.
 
 ### Changed
 
+- **Breaking:** `core` is now only the public API (#160). The scheduler,
+  mutations, component frames, the renderer hooks and the node structs moved
+  to `internal/engine`, which other modules can't import, so `go doc core`
+  lists only what apps use: signals (`Signal`, `NewSignal`, `Computed`,
+  `Derive`, `Derive2`, `Deps`, `Batch`, `Schedule`, `NextFrame`,
+  `AfterFrame`, `Coalesce`, `List`), `Node`, `Item`, `Component`,
+  `ComponentWithProps`, `SetKey`, `Context`, `EventData`, `File`, `Touch`,
+  `TimeRange`, `EventFilter`, `Modifier`, `Ref`, `Log`, `LogKind`,
+  `LogEntry`, `FormatValue`, `UseFmt` and `UseJSON`. There are no deprecated
+  aliases for the names that went away, since goowee has no known users yet.
+  What changes in app code:
+  - Nodes are opaque. `h`'s element constructors, `Fragment`, `Empty`,
+    `Portal`, `ErrorBoundary`, `Text`, `Raw`, `Metadata` and `Page`,
+    `router`'s `Link`, `NavLink` and `Route`, `core.Component` and
+    `core.ComponentWithProps` return `core.Node` instead of a pointer to a
+    node struct. Code that only passes nodes on compiles unchanged.
+  - `Node` no longer has a `String` method.
+  - `h.HandlerOption` is opaque: make one with `PreventDefault`,
+    `StopPropagation`, `PreventDefaultWhen` or `SelectOnFocus`.
+  - `core.KeyIs`, `core.PlainClick` and `core.CarriesFiles` are gone; use
+    `h.KeyIs`, `h.PlainClick` and `h.CarriesFiles`.
+  - `hooks.DisposeFrameTree` and `hooks.RunFrameCleanup` are gone (the
+    renderers' business).
 - CI runs the unit tests under TinyGo (`make test-tinygo`), for every
   package that runs in the browser (#226), with Go 1.27 underneath: with
   Go 1.26's `strconv`, TinyGo allocates for every float it formats (bound

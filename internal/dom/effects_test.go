@@ -3,9 +3,9 @@ package dom
 import (
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // #60: OnMount runs after the component's DOM exists — its ref is set and the
@@ -15,7 +15,7 @@ func TestOnMountRunsAfterTheDOMExists(t *testing.T) {
 	idAtMount := -1
 	ranDuringRender := false
 	rendering := true
-	comp := core.Component("C", func() core.Node {
+	comp := engine.Component("C", func() engine.Node {
 		hooks.OnMount(func() func() {
 			idAtMount = ref.ID
 			ranDuringRender = rendering
@@ -31,7 +31,7 @@ func TestOnMountRunsAfterTheDOMExists(t *testing.T) {
 	}
 	created := false
 	for _, m := range muts {
-		created = created || (m.Type == core.MutCreateElement && m.NodeID == ref.ID)
+		created = created || (m.Type == engine.MutCreateElement && m.NodeID == ref.ID)
 	}
 	if !created {
 		t.Fatal("the element's mutations should be in this frame's batch")
@@ -46,27 +46,27 @@ func TestOnMountRunsAfterTheDOMExists(t *testing.T) {
 func TestRefCommandFromOnMount(t *testing.T) {
 	ref := h.Ref()
 	r := New()
-	core.SetActiveScheduler(r.Scheduler)
-	defer core.SetActiveScheduler(nil)
-	r.Render(core.Component("C", func() core.Node {
+	engine.SetActiveScheduler(r.Scheduler)
+	defer engine.SetActiveScheduler(nil)
+	r.Render(engine.Component("C", func() engine.Node {
 		hooks.OnMount(func() func() { ref.Focus(); return nil })
 		return h.Input(h.RefTo(ref))
 	}))
 	r.Scheduler.Flush()
 	r.Scheduler.RunEffects()
 	got := r.Scheduler.Flush()
-	if len(got) != 1 || got[0].Type != core.MutInvoke || got[0].NodeID != ref.ID || got[0].Key != "focus" {
+	if len(got) != 1 || got[0].Type != engine.MutInvoke || got[0].NodeID != ref.ID || got[0].Key != "focus" {
 		t.Fatalf("want Invoke(focus) on the input, got %+v", got)
 	}
 }
 
 // A component mounted and unmounted before its effects ran never runs them.
 func TestEffectDroppedWhenUnmountedBeforeFirstRun(t *testing.T) {
-	show := core.NewSignal(false)
+	show := engine.NewSignal(false)
 	runs, cleanups := 0, 0
 	r := New()
-	r.Render(h.Div(h.Show(show, func() core.Node {
-		return core.Component("C", func() core.Node {
+	r.Render(h.Div(h.Show(show, func() engine.Node {
+		return engine.Component("C", func() engine.Node {
 			hooks.OnMount(func() func() { runs++; return func() { cleanups++ } })
 			return h.Span()
 		})
@@ -84,11 +84,11 @@ func TestEffectDroppedWhenUnmountedBeforeFirstRun(t *testing.T) {
 // A dep change before the first run doesn't run the effect early; the first
 // run sees the latest value, and later changes re-run it.
 func TestUseEffectFirstRunSeesLatestAndThenTracks(t *testing.T) {
-	v := core.NewSignal(1)
+	v := engine.NewSignal(1)
 	var seen []int
 	r := New()
-	r.Render(core.Component("C", func() core.Node {
-		hooks.UseEffect([]core.SignalAccessor{v}, func() func() {
+	r.Render(engine.Component("C", func() engine.Node {
+		hooks.UseEffect([]engine.SignalAccessor{v}, func() func() {
 			seen = append(seen, v.Get())
 			return nil
 		})
@@ -110,11 +110,11 @@ func TestEffectPanicIsContained(t *testing.T) {
 	ran := false
 	r := New()
 	r.Render(h.Div(
-		core.Component("Bad", func() core.Node {
+		engine.Component("Bad", func() engine.Node {
 			hooks.OnMount(func() func() { panic("effect boom") })
 			return h.Span()
 		}),
-		core.Component("Good", func() core.Node {
+		engine.Component("Good", func() engine.Node {
 			hooks.OnMount(func() func() { ran = true; return nil })
 			return h.Span()
 		}),

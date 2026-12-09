@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/jsonlite"
 )
 
@@ -17,7 +17,7 @@ import (
 // float NaN/±Inf, which JSON can't carry — is left out and returned in
 // dropped, so a single bad value costs one mutation instead of the whole
 // frame's DOM updates. The caller logs the dropped ones.
-func EncodeBatch(muts []core.Mutation) (data []byte, dropped []core.Mutation) {
+func EncodeBatch(muts []engine.Mutation) (data []byte, dropped []engine.Mutation) {
 	buf := make([]byte, 0, 56*len(muts)+2) // ~52 bytes for an attribute update
 	buf = append(buf, '[')
 	first := true
@@ -37,9 +37,9 @@ func EncodeBatch(muts []core.Mutation) (data []byte, dropped []core.Mutation) {
 	return append(buf, ']'), dropped
 }
 
-// appendMutation appends m as a JSON object, with core.Mutation's field names
+// appendMutation appends m as a JSON object, with engine.Mutation's field names
 // and omitempty rules. It reports false when m.Value can't be encoded.
-func appendMutation(b []byte, m core.Mutation) ([]byte, bool) {
+func appendMutation(b []byte, m engine.Mutation) ([]byte, bool) {
 	b = append(b, `{"type":`...)
 	b = strconv.AppendInt(b, int64(m.Type), 10)
 	b = append(b, `,"nodeId":`...)
@@ -48,12 +48,12 @@ func appendMutation(b []byte, m core.Mutation) ([]byte, bool) {
 		b = append(b, `,"key":`...)
 		b = appendString(b, m.Key)
 	}
-	if m.Kind != core.ValAny {
+	if m.Kind != engine.ValAny {
 		b = append(b, `,"value":`...)
 		switch m.Kind {
-		case core.ValString:
+		case engine.ValString:
 			b = appendString(b, m.Str)
-		case core.ValFloatText, core.ValIntText, core.ValBoolText:
+		case engine.ValFloatText, engine.ValIntText, engine.ValBoolText:
 			b = append(m.AppendText(append(b, '"')), '"') // ASCII: nothing to escape
 		default:
 			var ok bool
@@ -107,7 +107,7 @@ func appendValue(b []byte, v any) ([]byte, bool) {
 	case float32:
 		return appendFloat(b, float64(v), 32)
 	}
-	return jsonlite.Append(b, v) // encoding/json only through core.UseJSON (#126)
+	return jsonlite.Append(b, v) // encoding/json only through engine.UseJSON (#126)
 }
 
 // appendFloat formats f as encoding/json does (ES6 number formatting).
@@ -190,9 +190,9 @@ func appendString(b []byte, s string) []byte {
 }
 
 // LogDropped reports mutations EncodeBatch could not serialize.
-func LogDropped(dropped []core.Mutation) {
+func LogDropped(dropped []engine.Mutation) {
 	for _, m := range dropped {
-		core.Log(core.LogWarn, "dropped a DOM update whose value can't be encoded (NaN/Inf or non-JSON value)", map[string]any{
+		engine.Log(engine.LogWarn, "dropped a DOM update whose value can't be encoded (NaN/Inf or non-JSON value)", map[string]any{
 			"type":   m.Type.String(),
 			"nodeId": m.NodeID,
 			"key":    m.Key,

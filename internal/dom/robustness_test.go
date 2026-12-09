@@ -7,15 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/ssr"
 )
 
-func textOf(muts []core.Mutation, into map[int]string) {
+func textOf(muts []engine.Mutation, into map[int]string) {
 	for _, m := range muts {
-		if m.Type == core.MutSetProperty && m.Key == "textContent" {
+		if m.Type == engine.MutSetProperty && m.Key == "textContent" {
 			into[m.NodeID] = fmt.Sprint(m.Val())
 		}
 	}
@@ -24,8 +24,8 @@ func textOf(muts []core.Mutation, into map[int]string) {
 // #63: a slice-valued prop used to panic the differ ("comparing uncomparable
 // type []int"); the recover left the scope frozen on its old DOM.
 func TestUncomparablePropDoesNotFreezeScope(t *testing.T) {
-	tick := core.NewSignal(0)
-	root := h.Div(hooks.UseScope(func() core.Node {
+	tick := engine.NewSignal(0)
+	root := h.Div(hooks.UseScope(func() engine.Node {
 		return h.Div(h.Prop("data", []int{1, 2}), h.Text(fmt.Sprint(tick.Get())))
 	}, tick))
 	r := New()
@@ -40,7 +40,7 @@ func TestUncomparablePropDoesNotFreezeScope(t *testing.T) {
 		found = found || v == "1"
 	}
 	for _, m := range out {
-		reset = reset || (m.Type == core.MutSetProperty && m.Key == "data")
+		reset = reset || (m.Type == engine.MutSetProperty && m.Key == "data")
 	}
 	if !found {
 		t.Fatalf("scope did not update after an uncomparable prop: %v", texts)
@@ -53,9 +53,9 @@ func TestUncomparablePropDoesNotFreezeScope(t *testing.T) {
 // #63: an uncomparable key can't index the keyed-diff map; it must fall back to
 // positional matching instead of panicking.
 func TestUncomparableKeyFallsBackToPositional(t *testing.T) {
-	items := core.NewSignal([]string{"a", "b"})
-	root := h.Ul(hooks.UseScope(func() core.Node {
-		var rows []core.Node
+	items := engine.NewSignal([]string{"a", "b"})
+	root := h.Ul(hooks.UseScope(func() engine.Node {
+		var rows []engine.Node
 		for _, s := range items.Get() {
 			rows = append(rows, h.Li(h.Key([]string{s}), h.Text(s)))
 		}
@@ -80,7 +80,7 @@ func TestUncomparableKeyFallsBackToPositional(t *testing.T) {
 // an uncomparable value (the Type is comparable; the value is not).
 func TestSignalStructWithUncomparableField(t *testing.T) {
 	type box struct{ V any }
-	s := core.NewSignal(box{V: []int{1}})
+	s := engine.NewSignal(box{V: []int{1}})
 	n := 0
 	s.Subscribe(func() { n++ })
 	s.Set(box{V: []int{1}})
@@ -92,14 +92,14 @@ func TestSignalStructWithUncomparableField(t *testing.T) {
 // #64: one NaN used to make json.Marshal reject the whole batch, and the bridge
 // silently dropped every DOM update of the frame.
 func TestEncodeBatchDropsOnlyUnencodable(t *testing.T) {
-	batch := []core.Mutation{
-		{Type: core.MutSetProperty, NodeID: 1, Key: "textContent", Value: "fine"},
-		{Type: core.MutSetProperty, NodeID: 2, Key: "value", Value: math.NaN()},
-		{Type: core.MutSetAttribute, NodeID: 3, Key: "class", Value: "ok"},
-		{Type: core.MutSetProperty, NodeID: 4, Key: "x", Value: math.Inf(1)},
+	batch := []engine.Mutation{
+		{Type: engine.MutSetProperty, NodeID: 1, Key: "textContent", Value: "fine"},
+		{Type: engine.MutSetProperty, NodeID: 2, Key: "value", Value: math.NaN()},
+		{Type: engine.MutSetAttribute, NodeID: 3, Key: "class", Value: "ok"},
+		{Type: engine.MutSetProperty, NodeID: 4, Key: "x", Value: math.Inf(1)},
 	}
 	data, dropped := EncodeBatch(batch)
-	var decoded []core.Mutation
+	var decoded []engine.Mutation
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatalf("fallback output must be valid JSON: %v (%s)", err, data)
 	}
@@ -121,7 +121,7 @@ func TestEncodeBatchDropsOnlyUnencodable(t *testing.T) {
 // float reads the same before and after hydration, and NaN is plain text.
 func TestBoundTextFormattedLikeSSR(t *testing.T) {
 	for _, v := range []float64{1e8, 0.1 + 0.2, math.NaN(), 3} {
-		sig := core.NewSignal(v)
+		sig := engine.NewSignal(v)
 		r := New()
 		muts, _ := r.Render(h.P(h.TextS(sig)))
 		texts := map[int]string{}
@@ -151,12 +151,12 @@ func TestBoundTextFormattedLikeSSR(t *testing.T) {
 	}
 }
 
-// #73: event handlers run inside core.Batch, so derived state never observes a
+// #73: event handlers run inside engine.Batch, so derived state never observes a
 // handler's half-applied writes.
 func TestEventHandlerWritesAreBatched(t *testing.T) {
-	x, y := core.NewSignal(0), core.NewSignal(0)
+	x, y := engine.NewSignal(0), engine.NewSignal(0)
 	var seen []string
-	c := core.Computed([]core.SignalAccessor{x, y}, func() int {
+	c := engine.Computed([]engine.SignalAccessor{x, y}, func() int {
 		seen = append(seen, fmt.Sprintf("(%d,%d)", x.Get(), y.Get()))
 		return x.Get() + y.Get()
 	})

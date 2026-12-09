@@ -6,6 +6,8 @@ import (
 	"syscall/js"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // initDevTools in a goowee_nodev build (#127): dev tools are compiled out, so
@@ -13,7 +15,7 @@ import (
 // the build has none.
 func initDevTools() {
 	js.Global().Get("goowee").Set("noDevTools", true)
-	core.TakeEarlyNames()
+	engine.TakeEarlyNames()
 }
 
 func setInspectorRoot(core.Node) {}

@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 func TestSnapshotWalksTreeAndSignals(t *testing.T) {
@@ -12,19 +14,19 @@ func TestSnapshotWalksTreeAndSignals(t *testing.T) {
 	sig := core.NewSignal(3)
 	RegisterSignal(sig, "state")
 
-	frame := &core.ComponentFrame{Path: "/0"}
+	frame := &engine.ComponentFrame{Path: "/0"}
 	frame.Hooks = []any{sig}
 
-	root := &core.ComponentNode{
+	root := &engine.ComponentNode{
 		Name:  "App",
 		Frame: frame,
-		Prev: &core.ElementNode{
+		Prev: &engine.ElementNode{
 			Tag: "div",
 			ID:  1,
 			Children: []core.Node{
-				&core.ScopeNode{
+				&engine.ScopeNode{
 					Deps: []core.SignalAccessor{sig},
-					Prev: &core.TextNode{ID: 2, Value: "hi"},
+					Prev: &engine.TextNode{ID: 2, Value: "hi"},
 				},
 			},
 		},
