@@ -1,9 +1,11 @@
 package hooks
 
 import (
-	"github.com/yogisalomo/goowee/core"
-	"github.com/yogisalomo/goowee/internal/runtime"
 	"testing"
+
+	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
+	"github.com/yogisalomo/goowee/internal/runtime"
 )
 
 func TestUseState(t *testing.T) {
@@ -92,7 +94,7 @@ func TestOnMountRunsOnceAndCleansUp(t *testing.T) {
 	if mounted != 1 || cleaned != 0 {
 		t.Fatalf("after mount want mounted=1 cleaned=0, got %d/%d", mounted, cleaned)
 	}
-	RunFrameCleanup(frame)
+	engine.RunFrameCleanup(frame)
 	if mounted != 1 || cleaned != 1 {
 		t.Fatalf("after cleanup want mounted=1 cleaned=1, got %d/%d", mounted, cleaned)
 	}
@@ -102,7 +104,7 @@ func TestOnMountNilCleanup(t *testing.T) {
 	frame := runtime.PushComponent()
 	OnMount(func() func() { return nil })
 	runtime.PopComponent()
-	RunFrameCleanup(frame) // must not panic on a nil cleanup
+	engine.RunFrameCleanup(frame) // must not panic on a nil cleanup
 }
 
 func TestUseEffectSkippedOnServer(t *testing.T) {
@@ -161,7 +163,7 @@ func TestWatchFiresOnDepChangeNotMount(t *testing.T) {
 	}
 
 	// Unmount disposes the subscription.
-	RunFrameCleanup(frame)
+	engine.RunFrameCleanup(frame)
 	sig.Set(3)
 	if runs != 2 {
 		t.Fatalf("Watch should be disposed after cleanup, got %d", runs)

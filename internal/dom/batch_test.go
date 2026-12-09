@@ -13,7 +13,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // batchSamples extends encodeSamples with the corners of the binary format:
@@ -40,7 +40,7 @@ var batchStrings = func() (out []string) {
 	return out
 }()
 
-func randomBatchMutation(rng *rand.Rand) core.Mutation {
+func randomBatchMutation(rng *rand.Rand) engine.Mutation {
 	m := randomMutation(rng)
 	m.Value = batchSamples[rng.Intn(len(batchSamples))]
 	if rng.Intn(4) == 0 {
@@ -213,7 +213,7 @@ func sameView(a, b []map[string]any) bool {
 // checkBatch encodes batch both ways and requires the runtime to see the same
 // mutations from the binary batch as from the JSON one, with the same ones
 // dropped.
-func checkBatch(t testing.TB, e *BatchEncoder, batch []core.Mutation) {
+func checkBatch(t testing.TB, e *BatchEncoder, batch []engine.Mutation) {
 	t.Helper()
 	jsonData, jsonDropped := EncodeBatch(batch)
 	data, dropped := e.Encode(batch)
@@ -230,31 +230,31 @@ func checkBatch(t testing.TB, e *BatchEncoder, batch []core.Mutation) {
 // laterTypesBatch has the mutation types added after the binary format:
 // ref.Call with its arguments (carried as JSON text), Listen on and off, and a
 // head title moved by a portal.
-var laterTypesBatch = []core.Mutation{
-	{Type: core.MutCall, NodeID: 3, Key: "setSelectionRange", Value: []any{2, 5, "backward"}},
-	{Type: core.MutCall, NodeID: 3, Key: "scrollIntoView", Value: []any{map[string]any{"block": "nearest"}}},
-	{Type: core.MutCall, NodeID: 3, Key: "showModal", Value: []any{}},
-	{Type: core.MutListen, NodeID: 4, Key: "click", Value: true},
-	{Type: core.MutListen, NodeID: 4, Key: "goowee:canvasresize", Value: false},
-	{Type: core.MutCreateElement, NodeID: 5, Key: "tag", Value: "title"},
-	{Type: core.MutSetProperty, NodeID: 5, Key: "textContent", Value: "Inbox (3) · goowee"},
-	{Type: core.MutPortalAppend, NodeID: 0, ChildID: 5, Value: "head"},
+var laterTypesBatch = []engine.Mutation{
+	{Type: engine.MutCall, NodeID: 3, Key: "setSelectionRange", Value: []any{2, 5, "backward"}},
+	{Type: engine.MutCall, NodeID: 3, Key: "scrollIntoView", Value: []any{map[string]any{"block": "nearest"}}},
+	{Type: engine.MutCall, NodeID: 3, Key: "showModal", Value: []any{}},
+	{Type: engine.MutListen, NodeID: 4, Key: "click", Value: true},
+	{Type: engine.MutListen, NodeID: 4, Key: "goowee:canvasresize", Value: false},
+	{Type: engine.MutCreateElement, NodeID: 5, Key: "tag", Value: "title"},
+	{Type: engine.MutSetProperty, NodeID: 5, Key: "textContent", Value: "Inbox (3) · goowee"},
+	{Type: engine.MutPortalAppend, NodeID: 0, ChildID: 5, Value: "head"},
 }
 
 func TestBatchEncoderMatchesJSON(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	var e BatchEncoder
 	for i := 0; i < 3000; i++ {
-		batch := make([]core.Mutation, rng.Intn(8))
+		batch := make([]engine.Mutation, rng.Intn(8))
 		for j := range batch {
 			batch[j] = randomBatchMutation(rng)
 		}
 		checkBatch(t, &e, batch)
 	}
 	for _, v := range batchSamples {
-		checkBatch(t, &e, []core.Mutation{
-			{Type: core.MutSetProperty, NodeID: 7, Key: "value", Value: v},
-			{Type: core.MutSetAttribute, NodeID: 8, Key: "data-x", Value: v},
+		checkBatch(t, &e, []engine.Mutation{
+			{Type: engine.MutSetProperty, NodeID: 7, Key: "value", Value: v},
+			{Type: engine.MutSetAttribute, NodeID: 8, Key: "data-x", Value: v},
 		})
 	}
 	checkBatch(t, &e, laterTypesBatch)
@@ -262,7 +262,7 @@ func TestBatchEncoderMatchesJSON(t *testing.T) {
 
 func TestBatchEncoderEmpty(t *testing.T) {
 	var e BatchEncoder
-	for _, batch := range [][]core.Mutation{nil, {}} {
+	for _, batch := range [][]engine.Mutation{nil, {}} {
 		data, dropped := e.Encode(batch)
 		if string(data) != "\x00\x00\x00\x00" || dropped != nil {
 			t.Fatalf("Encode(%v) = %q (dropped %v), want an empty header", batch, data, dropped)
@@ -273,11 +273,11 @@ func TestBatchEncoderEmpty(t *testing.T) {
 // Values JSON can't carry are dropped one mutation at a time, as EncodeBatch
 // drops them, and leave nothing behind in either section.
 func TestBatchEncoderDrops(t *testing.T) {
-	ok := core.Mutation{Type: core.MutSetAttribute, NodeID: 1, Key: "x", Value: "kept é"}
+	ok := engine.Mutation{Type: engine.MutSetAttribute, NodeID: 1, Key: "x", Value: "kept é"}
 	var e BatchEncoder
 	for _, bad := range []any{math.NaN(), math.Inf(1), math.Inf(-1), float32(math.Inf(-1)), make(chan int)} {
-		b := core.Mutation{Type: core.MutSetProperty, NodeID: 2, Key: "dropped é", Value: bad, NS: core.SVGNamespace}
-		for _, batch := range [][]core.Mutation{{b, ok}, {ok, b}, {b, b}, {ok, b, ok}} {
+		b := engine.Mutation{Type: engine.MutSetProperty, NodeID: 2, Key: "dropped é", Value: bad, NS: engine.SVGNamespace}
+		for _, batch := range [][]engine.Mutation{{b, ok}, {ok, b}, {b, b}, {ok, b, ok}} {
 			checkBatch(t, &e, batch)
 			if _, dropped := e.Encode(batch); len(dropped) == 0 {
 				t.Fatalf("%v was not dropped", bad)
@@ -291,7 +291,7 @@ func TestBatchEncoderReuse(t *testing.T) {
 	rng := rand.New(rand.NewSource(2))
 	var reused BatchEncoder
 	for i := 0; i < 200; i++ {
-		batch := make([]core.Mutation, rng.Intn(40))
+		batch := make([]engine.Mutation, rng.Intn(40))
 		for j := range batch {
 			batch[j] = randomBatchMutation(rng)
 		}
@@ -306,9 +306,9 @@ func TestBatchEncoderReuse(t *testing.T) {
 // One huge batch doesn't pin its buffer once batches are small again.
 func TestBatchEncoderShrinks(t *testing.T) {
 	var e BatchEncoder
-	big := make([]core.Mutation, 100_000)
+	big := make([]engine.Mutation, 100_000)
 	for i := range big {
-		big[i] = core.Mutation{Type: core.MutSetAttribute, NodeID: i + 1, Key: "data-index", Value: "some value"}
+		big[i] = engine.Mutation{Type: engine.MutSetAttribute, NodeID: i + 1, Key: "data-index", Value: "some value"}
 	}
 	e.Encode(big)
 	if cap(e.buf) <= shrinkAbove {
@@ -337,9 +337,9 @@ func FuzzBatchString(f *testing.F) {
 	}
 	var e BatchEncoder
 	f.Fuzz(func(t *testing.T, s string) {
-		checkBatch(t, &e, []core.Mutation{
-			{Type: core.MutSetAttribute, NodeID: 1, Key: s, Value: s, NS: s},
-			{Type: core.MutSetProperty, NodeID: 2, Key: "k", Value: s},
+		checkBatch(t, &e, []engine.Mutation{
+			{Type: engine.MutSetAttribute, NodeID: 1, Key: s, Value: s, NS: s},
+			{Type: engine.MutSetProperty, NodeID: 2, Key: "k", Value: s},
 		})
 	})
 }
@@ -355,11 +355,11 @@ func FuzzBatchNumber(f *testing.F) {
 	}
 	var e BatchEncoder
 	f.Fuzz(func(t *testing.T, bits uint64) {
-		checkBatch(t, &e, []core.Mutation{
-			{Type: core.MutSetProperty, NodeID: 1, Key: "f", Value: math.Float64frombits(bits)},
-			{Type: core.MutSetProperty, NodeID: 1, Key: "f32", Value: float32(math.Float64frombits(bits))},
-			{Type: core.MutSetProperty, NodeID: 1, Key: "i", Value: int64(bits)},
-			{Type: core.MutSetProperty, NodeID: 1, Key: "u", Value: bits},
+		checkBatch(t, &e, []engine.Mutation{
+			{Type: engine.MutSetProperty, NodeID: 1, Key: "f", Value: math.Float64frombits(bits)},
+			{Type: engine.MutSetProperty, NodeID: 1, Key: "f32", Value: float32(math.Float64frombits(bits))},
+			{Type: engine.MutSetProperty, NodeID: 1, Key: "i", Value: int64(bits)},
+			{Type: engine.MutSetProperty, NodeID: 1, Key: "u", Value: bits},
 		})
 	})
 }
@@ -373,19 +373,19 @@ func TestWriteBatchCorpus(t *testing.T) {
 	if out == "" {
 		t.Skip("set GOOWEE_BATCH_CORPUS to write the corpus")
 	}
-	var batches [][]core.Mutation
+	var batches [][]engine.Mutation
 	rng := rand.New(rand.NewSource(3))
 	for i := 0; i < 3000; i++ {
-		batch := make([]core.Mutation, rng.Intn(8))
+		batch := make([]engine.Mutation, rng.Intn(8))
 		for j := range batch {
 			batch[j] = randomBatchMutation(rng)
 		}
 		batches = append(batches, batch)
 	}
 	for _, v := range batchSamples {
-		batches = append(batches, []core.Mutation{
-			{Type: core.MutSetProperty, NodeID: 7, Key: "value", Value: v},
-			{Type: core.MutSetAttribute, NodeID: 8, Key: "data-x", Value: v},
+		batches = append(batches, []engine.Mutation{
+			{Type: engine.MutSetProperty, NodeID: 7, Key: "value", Value: v},
+			{Type: engine.MutSetAttribute, NodeID: 8, Key: "data-x", Value: v},
 		})
 	}
 	batches = append(batches, laterTypesBatch)
@@ -433,7 +433,7 @@ func TestWriteTransportFrames(t *testing.T) {
 		Binary string `json:"binary"` // base64
 	}
 	var e BatchEncoder
-	encode := func(muts []core.Mutation) frame {
+	encode := func(muts []engine.Mutation) frame {
 		j, _ := EncodeBatch(muts)
 		data, _ := e.Encode(muts)
 		return frame{string(j), base64.StdEncoding.EncodeToString(data)}

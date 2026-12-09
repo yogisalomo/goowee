@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // node is one node of the in-memory DOM.
@@ -282,10 +282,10 @@ func (d *document) container(selector string) *node {
 	return c
 }
 
-func (d *document) apply(muts []core.Mutation) {
+func (d *document) apply(muts []engine.Mutation) {
 	// As in the browser, calls with arguments and then reads wait for the
 	// batch's writes.
-	var calls, reads []core.Mutation
+	var calls, reads []engine.Mutation
 	defer func() {
 		for _, m := range calls {
 			if n := d.nodes[m.NodeID]; n != nil {
@@ -299,7 +299,7 @@ func (d *document) apply(muts []core.Mutation) {
 		}
 	}()
 	for _, m := range muts {
-		if m.Type != core.MutCreateElement && m.Type != core.MutHydrate {
+		if m.Type != engine.MutCreateElement && m.Type != engine.MutHydrate {
 			for _, id := range [...]int{m.NodeID, m.ChildID, m.RefID} {
 				if id > 0 && d.nodes[id] == nil {
 					d.unknown++
@@ -307,8 +307,8 @@ func (d *document) apply(muts []core.Mutation) {
 			}
 		}
 		switch m.Type {
-		case core.MutCreateElement, core.MutHydrate:
-			if m.Type == core.MutHydrate && d.nodes[m.NodeID] != nil {
+		case engine.MutCreateElement, engine.MutHydrate:
+			if m.Type == engine.MutHydrate && d.nodes[m.NodeID] != nil {
 				continue
 			}
 			tag, _ := m.Value.(string)
@@ -322,23 +322,23 @@ func (d *document) apply(muts []core.Mutation) {
 				n.kind, n.tag = elementNode, strings.ToLower(tag)
 			}
 			d.nodes[m.NodeID] = n
-		case core.MutRemoveNode, core.MutRemoveNodeAfter:
+		case engine.MutRemoveNode, engine.MutRemoveNodeAfter:
 			if n := d.nodes[m.NodeID]; n != nil {
-				if m.Type == core.MutRemoveNodeAfter {
+				if m.Type == engine.MutRemoveNodeAfter {
 					d.transitions = append(d.transitions, TransitionRecord{Name: m.Key, NodeID: m.NodeID, Tag: n.tag})
 				}
 				n.detach()
 				d.forget(n)
 			}
-		case core.MutSetAttribute:
+		case engine.MutSetAttribute:
 			if n := d.nodes[m.NodeID]; n != nil {
 				n.setAttr(m.Key, fmt.Sprint(m.Val()))
 			}
-		case core.MutRemoveAttribute:
+		case engine.MutRemoveAttribute:
 			if n := d.nodes[m.NodeID]; n != nil {
 				n.removeAttr(m.Key)
 			}
-		case core.MutSetProperty:
+		case engine.MutSetProperty:
 			n := d.nodes[m.NodeID]
 			if n == nil {
 				continue
@@ -353,12 +353,12 @@ func (d *document) apply(muts []core.Mutation) {
 			default:
 				n.props[m.Key] = m.Val()
 			}
-		case core.MutToggleClass:
+		case engine.MutToggleClass:
 			if n := d.nodes[m.NodeID]; n != nil {
 				on, _ := m.Value.(bool)
 				n.toggleClass(m.Key, on)
 			}
-		case core.MutSetStyle:
+		case engine.MutSetStyle:
 			if n := d.nodes[m.NodeID]; n != nil {
 				value := fmt.Sprint(m.Value)
 				if unit := m.NS; unit != "" {
@@ -368,17 +368,17 @@ func (d *document) apply(muts []core.Mutation) {
 				}
 				n.setStyleProp(m.Key, value)
 			}
-		case core.MutSetSelected:
+		case engine.MutSetSelected:
 			if n := d.nodes[m.NodeID]; n != nil {
 				values, _ := m.Value.([]string)
 				n.selectOptions(values)
 			}
-		case core.MutAppendChild:
+		case engine.MutAppendChild:
 			p, c := d.byID(m.NodeID), d.nodes[m.ChildID]
 			if p != nil && c != nil && c.parent == nil {
 				p.insertBefore(c, nil)
 			}
-		case core.MutInsertBefore:
+		case engine.MutInsertBefore:
 			c := d.nodes[m.ChildID]
 			if c == nil {
 				continue
@@ -396,14 +396,14 @@ func (d *document) apply(muts []core.Mutation) {
 				}
 				p.insertBefore(c, ref)
 			}
-		case core.MutPortalAppend:
+		case engine.MutPortalAppend:
 			if c := d.nodes[m.ChildID]; c != nil {
 				sel, _ := m.Value.(string)
 				if box := d.container(sel); c.parent != box {
 					box.insertBefore(c, nil)
 				}
 			}
-		case core.MutInvoke:
+		case engine.MutInvoke:
 			if n := d.nodes[m.NodeID]; n != nil {
 				switch m.Key {
 				case "focus":
@@ -414,11 +414,11 @@ func (d *document) apply(muts []core.Mutation) {
 					}
 				}
 			}
-		case core.MutRead:
+		case engine.MutRead:
 			reads = append(reads, m)
-		case core.MutCall:
+		case engine.MutCall:
 			calls = append(calls, m)
-		case core.MutListen:
+		case engine.MutListen:
 			if n := d.nodes[m.NodeID]; n != nil {
 				// true, or a PreventDefaultWhen spec (#158): either means on.
 				on, _ := m.Value.(bool)
@@ -434,7 +434,7 @@ func (d *document) apply(muts []core.Mutation) {
 					delete(n.listens, m.Key)
 				}
 			}
-		case core.MutDraw:
+		case engine.MutDraw:
 			if n := d.nodes[m.NodeID]; n != nil && n.tag == "canvas" {
 				buf, _ := m.Value.([]uint32)
 				n.drawing = append(n.drawing[:0:0], buf...) // the app may reuse buf
@@ -564,4 +564,4 @@ func outerHTML(n *node, b *strings.Builder) {
 	b.WriteString("</" + n.tag + ">")
 }
 
-var voidTag = core.VoidElements
+var voidTag = engine.VoidElements

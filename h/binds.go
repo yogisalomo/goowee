@@ -5,17 +5,19 @@ import (
 	"sort"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 func BindProp(name string, sig core.SignalAccessor) core.Item {
-	return bindItem{core.BindToProp, name, sig, ""}
+	return bindItem{engine.BindToProp, name, sig, ""}
 }
 
 // AttrS binds an attribute to a signal. A false boolean signal removes the
 // attribute (the HTML meaning of false); other values are written as text.
 func AttrS(name string, sig core.SignalAccessor) core.Item {
-	return bindItem{core.BindToAttr, name, sig, ""}
+	return bindItem{engine.BindToAttr, name, sig, ""}
 }
 
 // BindAttr writes a bound attribute as text, as it always has: a false bool
@@ -23,7 +25,7 @@ func AttrS(name string, sig core.SignalAccessor) core.Item {
 // that text (an absent aria-pressed means "not a toggle button"). For the HTML
 // meaning of false — remove the attribute — use AttrS.
 func BindAttr(name string, sig core.SignalAccessor) core.Item {
-	return bindItem{core.BindToAttrText, name, sig, ""}
+	return bindItem{engine.BindToAttrText, name, sig, ""}
 }
 
 func ClassS(sig core.SignalAccessor) core.Item    { return BindAttr("class", sig) }
@@ -37,7 +39,7 @@ func DisabledS(sig core.SignalAccessor) core.Item { return BindProp("disabled", 
 // ClassIf toggles one class from a bool signal with classList.toggle, so it
 // composes with a static Class and any other ClassIf on the same element.
 func ClassIf(name string, sig *core.Signal[bool]) core.Item {
-	return bindItem{core.BindToClass, name, sig, ""}
+	return bindItem{engine.BindToClass, name, sig, ""}
 }
 
 // Classes toggles several classes at once. Keys are sorted so server and
@@ -58,13 +60,13 @@ func Classes(classes map[string]*core.Signal[bool]) core.Item {
 // StyleProp binds one CSS property with style.setProperty, leaving the rest
 // of the style attribute alone.
 func StyleProp(name string, sig core.SignalAccessor) core.Item {
-	return bindItem{core.BindToStyle, name, sig, ""}
+	return bindItem{engine.BindToStyle, name, sig, ""}
 }
 
 // StylePx is StyleProp for numbers: the runtime appends "px", so an update
 // sends a number rather than a formatted string.
 func StylePx(name string, sig core.SignalAccessor) core.Item {
-	return bindItem{core.BindToStyle, name, sig, "px"}
+	return bindItem{engine.BindToStyle, name, sig, "px"}
 }
 
 // HiddenS follows a bool signal with the HTML hidden attribute.
@@ -185,7 +187,7 @@ func BindSelect(sig *core.Signal[string]) core.Item {
 func BindSelectMulti(sig *core.Signal[[]string]) core.Item {
 	return Group(
 		propItem{"multiple", true},
-		bindItem{core.BindToSelectMulti, "", sig, ""},
+		bindItem{engine.BindToSelectMulti, "", sig, ""},
 		OnChangeE(func(e core.EventData) { sig.Set(e.SelectedValues()) }),
 	)
 }

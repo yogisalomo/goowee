@@ -1,13 +1,13 @@
 //go:build !race
 
-// Allocation-budget tests for the reconciliation hot path. See core/alloc_test.go
+// Allocation-budget tests for the reconciliation hot path. See internal/engine/alloc_test.go
 // for why these are !race and run in a dedicated non-race CI step.
 package dom
 
 import (
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // A build+diff cycle of a 100-node tree must not regress into excessive
@@ -15,16 +15,16 @@ import (
 // includes rebuilding the new tree, matching BenchmarkDiffTree); it catches a
 // ~1.4x blowup, e.g. an accidental per-node allocation added to the differ.
 func TestAllocBudgetDiffTree(t *testing.T) {
-	build := func(cls string) *core.ElementNode {
-		kids := make([]core.Node, 100)
+	build := func(cls string) *engine.ElementNode {
+		kids := make([]engine.Node, 100)
 		for i := range kids {
-			kids[i] = &core.ElementNode{
+			kids[i] = &engine.ElementNode{
 				Tag:      "span",
-				Attrs:    []core.Attr{{Name: "class", Value: cls}},
-				Children: []core.Node{&core.TextNode{Value: cls}},
+				Attrs:    []engine.Attr{{Name: "class", Value: cls}},
+				Children: []engine.Node{&engine.TextNode{Value: cls}},
 			}
 		}
-		return &core.ElementNode{Tag: "div", Children: kids}
+		return &engine.ElementNode{Tag: "div", Children: kids}
 	}
 	r := New()
 	old := build("a")
@@ -39,7 +39,7 @@ func TestAllocBudgetDiffTree(t *testing.T) {
 			cls = "b"
 		}
 		next := build(cls)
-		var muts []core.Mutation
+		var muts []engine.Mutation
 		r.diffNode(old, next, 0, 0, &muts)
 		old = next
 	})

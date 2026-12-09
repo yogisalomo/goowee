@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/hydratetest"
 	"github.com/yogisalomo/goowee/internal/runtime"
 	"github.com/yogisalomo/goowee/ssr"
@@ -30,10 +30,10 @@ func portalTree(d *fakeDOM, selector string) string {
 	return strings.Join(tags, " ")
 }
 
-func removedIDs(muts []core.Mutation) map[int]bool {
+func removedIDs(muts []engine.Mutation) map[int]bool {
 	out := map[int]bool{}
 	for _, m := range muts {
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			out[m.NodeID] = true
 		}
 	}
@@ -43,17 +43,17 @@ func removedIDs(muts []core.Mutation) map[int]bool {
 // A parent re-render no longer rebuilds the portal: a component inside keeps
 // its frame (no remount) and its DOM nodes.
 func TestPortalContentSurvivesParentReRender(t *testing.T) {
-	title := core.NewSignal("a")
+	title := engine.NewSignal("a")
 	mounts := 0
-	var input *core.ElementNode
-	modal := func() core.Node {
-		return core.Component("Modal", func() core.Node {
+	var input *engine.ElementNode
+	modal := func() engine.Node {
+		return engine.Component("Modal", func() engine.Node {
 			mounts++
-			input = h.Input()
+			input = h.Input().(*engine.ElementNode)
 			return h.Div(h.Class("modal"), input)
 		})
 	}
-	r, d := mount(t, h.Div(hooks.UseScope(func() core.Node {
+	r, d := mount(t, h.Div(hooks.UseScope(func() engine.Node {
 		return h.Section(h.H2(h.Text(title.Get())), h.Portal("#modal-root", modal()))
 	}, title)))
 	inputID := input.ID
@@ -80,14 +80,14 @@ func TestPortalContentSurvivesParentReRender(t *testing.T) {
 // Plain elements inside a portal are diffed in place: a changed child is
 // updated, a new one inserted before the portal's anchor.
 func TestPortalChildrenDiffedInPlace(t *testing.T) {
-	n := core.NewSignal(1)
-	var first *core.ElementNode
-	r, d := mount(t, h.Div(hooks.UseScope(func() core.Node {
-		var items []core.Node
+	n := engine.NewSignal(1)
+	var first *engine.ElementNode
+	r, d := mount(t, h.Div(hooks.UseScope(func() engine.Node {
+		var items []engine.Node
 		for i := 0; i < n.Get(); i++ {
 			items = append(items, h.P(h.Class("toast")))
 		}
-		first = items[0].(*core.ElementNode)
+		first = items[0].(*engine.ElementNode)
 		return h.Portal("#toasts", items...)
 	}, n)))
 	firstID := first.ID
@@ -110,10 +110,10 @@ func TestPortalChildrenDiffedInPlace(t *testing.T) {
 // Keyed children inside a portal reorder like any keyed list, relative to the
 // portal's anchor.
 func TestPortalKeyedReorder(t *testing.T) {
-	order := core.NewSignal([]string{"a", "b", "c"})
+	order := engine.NewSignal([]string{"a", "b", "c"})
 	ids := map[string]int{}
-	r, d := mount(t, h.Div(hooks.UseScope(func() core.Node {
-		var rows []core.Node
+	r, d := mount(t, h.Div(hooks.UseScope(func() engine.Node {
+		var rows []engine.Node
 		for _, k := range order.Get() {
 			el := h.El(k, h.Key(k))
 			rows = append(rows, el)
@@ -139,10 +139,10 @@ func TestPortalKeyedReorder(t *testing.T) {
 // Two portals into one container: content added to the first lands before the
 // first portal's anchor, not after the second portal's content.
 func TestPortalsSharingATargetKeepTheirOrder(t *testing.T) {
-	n := core.NewSignal(1)
+	n := engine.NewSignal(1)
 	r, d := mount(t, h.Div(
-		hooks.UseScope(func() core.Node {
-			var items []core.Node
+		hooks.UseScope(func() engine.Node {
+			var items []engine.Node
 			for i := 0; i < n.Get(); i++ {
 				items = append(items, h.P())
 			}
@@ -163,8 +163,8 @@ func TestPortalsSharingATargetKeepTheirOrder(t *testing.T) {
 // A portal whose target changes is rebuilt in the new container, and the old
 // container is left empty (content and anchor removed).
 func TestPortalTargetChangeRebuilds(t *testing.T) {
-	where := core.NewSignal("#left")
-	r, d := mount(t, h.Div(hooks.UseScope(func() core.Node {
+	where := engine.NewSignal("#left")
+	r, d := mount(t, h.Div(hooks.UseScope(func() engine.Node {
 		return h.Portal(where.Get(), h.Span())
 	}, where)))
 	where.Set("#right")
@@ -180,8 +180,8 @@ func TestPortalTargetChangeRebuilds(t *testing.T) {
 // Removing the subtree that owns a portal removes the portal's content and
 // its anchor from the target.
 func TestRemovingAPortalRemovesItsAnchor(t *testing.T) {
-	show := core.NewSignal(true)
-	r, d := mount(t, h.Div(h.Show(show, func() core.Node {
+	show := engine.NewSignal(true)
+	r, d := mount(t, h.Div(h.Show(show, func() engine.Node {
 		return h.Portal("#modal-root", h.Div())
 	})))
 	show.Set(false)
@@ -194,12 +194,12 @@ func TestRemovingAPortalRemovesItsAnchor(t *testing.T) {
 // The portal's anchor id is allocated by the shared walker, so nodes after a
 // portal keep SSR/client id parity and hydrate against the right server nodes.
 func TestPortalAnchorKeepsHydrationIDParity(t *testing.T) {
-	page := func() core.Node {
+	page := func() engine.Node {
 		return h.Div(h.Portal("#modal-root", h.Span(h.Text("m"))), h.P(h.Text("after")))
 	}
 	html, _ := ssr.New().Render(page())
 
-	var muts []core.Mutation
+	var muts []engine.Mutation
 	runtime.UseContext(runtime.NewRenderContext(runtime.EnvServer), func() {
 		r := New()
 		r.SetHydrating(true)

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/runtime"
 )
 
@@ -15,7 +17,7 @@ import (
 // polls until the resource stops loading, or fails on timeout.
 // The deadline is generous: under -race on a busy CI runner, starting the
 // fetch goroutine and posting its result has taken over 0.5 s.
-func waitLoaded(t *testing.T, s *core.Scheduler, loading *core.Signal[bool]) {
+func waitLoaded(t *testing.T, s *engine.Scheduler, loading *core.Signal[bool]) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -31,9 +33,9 @@ func waitLoaded(t *testing.T, s *core.Scheduler, loading *core.Signal[bool]) {
 }
 
 func TestUseResourceSuccess(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	runtime.PushComponent()
 	defer runtime.PopComponent()
 
@@ -51,9 +53,9 @@ func TestUseResourceSuccess(t *testing.T) {
 }
 
 func TestUseResourceError(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	runtime.PushComponent()
 	defer runtime.PopComponent()
 
@@ -65,9 +67,9 @@ func TestUseResourceError(t *testing.T) {
 }
 
 func TestUseResourceRefetch(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	runtime.PushComponent()
 	defer runtime.PopComponent()
 
@@ -102,9 +104,9 @@ func blockingFetch(release chan int) (func(context.Context) (int, error), chan c
 
 // #75: Refetch cancels the fetch still in flight; only the newest result lands.
 func TestUseResourceRefetchCancelsInFlight(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	runtime.PushComponent()
 	defer runtime.PopComponent()
 
@@ -123,16 +125,16 @@ func TestUseResourceRefetchCancelsInFlight(t *testing.T) {
 
 // #75: unmounting cancels the in-flight fetch and ignores its result.
 func TestUseResourceUnmountCancels(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	frame := runtime.PushComponent()
 	release := make(chan int, 1)
 	fetch, ctxs := blockingFetch(release)
 	res := UseResource(nil, fetch)
 	runtime.PopComponent()
 
-	RunFrameCleanup(frame)
+	engine.RunFrameCleanup(frame)
 	waitCancelled(t, <-ctxs)
 	for i := 0; i < 20; i++ {
 		sched.Flush()
@@ -145,9 +147,9 @@ func TestUseResourceUnmountCancels(t *testing.T) {
 
 // #75: a dep change cancels the previous fetch.
 func TestUseResourceDepChangeCancels(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	runtime.PushComponent()
 	defer runtime.PopComponent()
 

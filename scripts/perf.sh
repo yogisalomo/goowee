@@ -12,13 +12,16 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 COUNT="${COUNT:-6}"
-PKGS="./core/ ./internal/dom/ ./ssr/"
+PKGS="./internal/engine/ ./internal/dom/ ./ssr/"
 # The last golang.org/x/perf that builds with Go 1.25 (later ones need 1.26).
 BENCHSTAT="golang.org/x/perf/cmd/benchstat@v0.0.0-20260813145340-fd4a688df892"
 
 run() {
   # shellcheck disable=SC2086
-  go test -run '^$' -bench . -benchmem -count "$COUNT" $PKGS | grep -E '^(goos|goarch|cpu|pkg|Benchmark)'
+  # The engine's benchmarks were core's until #160: record them under core's
+  # name so that benchstat still compares them with older releases.
+  go test -run '^$' -bench . -benchmem -count "$COUNT" $PKGS | grep -E '^(goos|goarch|cpu|pkg|Benchmark)' |
+    sed 's|^pkg: github.com/yogisalomo/goowee/internal/engine$|pkg: github.com/yogisalomo/goowee/core|'
   local dir wasm raw gz br units
   dir=$(mktemp -d)
   wasm="$dir/main.wasm"

@@ -3,18 +3,18 @@ package dom
 import (
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 func TestSplitDraws(t *testing.T) {
-	muts := []core.Mutation{
-		{Type: core.MutSetAttribute, NodeID: 1, Key: "a"},
-		{Type: core.MutDraw, NodeID: 2, Value: []uint32{1}},
-		{Type: core.MutAppendChild, NodeID: 0, ChildID: 1},
-		{Type: core.MutDraw, NodeID: 3, Value: []uint32{2}},
+	muts := []engine.Mutation{
+		{Type: engine.MutSetAttribute, NodeID: 1, Key: "a"},
+		{Type: engine.MutDraw, NodeID: 2, Value: []uint32{1}},
+		{Type: engine.MutAppendChild, NodeID: 0, ChildID: 1},
+		{Type: engine.MutDraw, NodeID: 3, Value: []uint32{2}},
 	}
 	rest, draws := SplitDraws(muts)
-	if len(rest) != 2 || rest[0].Key != "a" || rest[1].Type != core.MutAppendChild {
+	if len(rest) != 2 || rest[0].Key != "a" || rest[1].Type != engine.MutAppendChild {
 		t.Fatalf("rest = %v", rest)
 	}
 	if len(draws) != 2 || draws[0].NodeID != 2 || draws[1].NodeID != 3 {

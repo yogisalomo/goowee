@@ -3,7 +3,7 @@ package runtime
 import (
 	"strings"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // urlAttrs are attributes (and same-named properties) whose value is a URL
@@ -27,7 +27,7 @@ func SafeURL(name, value string) string {
 	if !urlAttrs[strings.ToLower(name)] || !scriptURL(value) {
 		return value
 	}
-	core.Log(core.LogWarn, "blocked a script URL in a URL attribute", map[string]any{"attr": name})
+	engine.Log(engine.LogWarn, "blocked a script URL in a URL attribute", map[string]any{"attr": name})
 	return BlockedURL
 }
 
@@ -86,5 +86,5 @@ func ValidAttrName(name string) bool {
 
 // WarnInvalidAttr logs a skipped attribute.
 func WarnInvalidAttr(name string) {
-	core.Log(core.LogWarn, "skipping invalid attribute name", map[string]any{"name": name})
+	engine.Log(engine.LogWarn, "skipping invalid attribute name", map[string]any{"name": name})
 }

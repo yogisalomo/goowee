@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // ScriptID is the id of the <script type="application/json"> holding a
@@ -32,7 +32,7 @@ type Store struct {
 
 // Context gives hooks.Load the store of the render it is in. With no
 // provider (the browser, a plain ssr.Renderer) it is the client store.
-var Context = core.NewContext(client)
+var Context = engine.NewContext(client)
 
 // client is the browser's store: the data the page came with.
 var client = &Store{}
@@ -54,8 +54,8 @@ func SetPageData(entries map[string]json.RawMessage) (restore func()) {
 
 // Provided is s as the value of Context, for a renderer to provide to the
 // whole tree (walker.Provided) without a provider node.
-func Provided(s *Store) *core.ContextValue {
-	return &core.ContextValue{Key: Context, Value: core.NewSignal(s)}
+func Provided(s *Store) *engine.ContextValue {
+	return &engine.ContextValue{Key: Context, Value: engine.NewSignal(s)}
 }
 
 // NewServer returns the store for one server render.

@@ -4,17 +4,17 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // boundRows is a scope whose re-render is triggered by tick and rebuilds a
 // list of n rows, each with a bound class and bound text.
-func boundRows(n int, tick core.SignalAccessor, labels []*core.Signal[string]) *core.ScopeNode {
-	return &core.ScopeNode{
-		Deps: []core.SignalAccessor{tick},
-		Render: func() core.Node {
-			rows := make([]core.Node, n)
+func boundRows(n int, tick engine.SignalAccessor, labels []*engine.Signal[string]) *engine.ScopeNode {
+	return &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{tick},
+		Render: func() engine.Node {
+			rows := make([]engine.Node, n)
 			for i := range rows {
 				rows[i] = h.Li(h.ClassS(labels[i]), h.TextS(labels[i]))
 			}
@@ -25,10 +25,10 @@ func boundRows(n int, tick core.SignalAccessor, labels []*core.Signal[string]) *
 
 // #137: a re-render that changes no bound signal sends nothing.
 func TestReRenderWithUnchangedBindingsSendsNothing(t *testing.T) {
-	tick := core.NewSignal(0)
-	labels := make([]*core.Signal[string], 100)
+	tick := engine.NewSignal(0)
+	labels := make([]*engine.Signal[string], 100)
 	for i := range labels {
-		labels[i] = core.NewSignal(fmt.Sprintf("row-%d", i))
+		labels[i] = engine.NewSignal(fmt.Sprintf("row-%d", i))
 	}
 	r := New()
 	renderFx(r, boundRows(100, tick, labels))
@@ -47,11 +47,11 @@ func TestReRenderWithUnchangedBindingsSendsNothing(t *testing.T) {
 // A re-render that swaps a binding's signal rebinds: the new signal drives
 // the node, the old one doesn't.
 func TestReRenderSwapsABindingsSignal(t *testing.T) {
-	a, b := core.NewSignal("a"), core.NewSignal("b")
-	useB := core.NewSignal(false)
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{useB},
-		Render: func() core.Node {
+	a, b := engine.NewSignal("a"), engine.NewSignal("b")
+	useB := engine.NewSignal(false)
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{useB},
+		Render: func() engine.Node {
 			s := a
 			if useB.Get() {
 				s = b
@@ -83,10 +83,10 @@ func TestReRenderSwapsABindingsSignal(t *testing.T) {
 // A per-render Computed (Textf) with the same value sends nothing; one whose
 // value changed sends it.
 func TestReRenderComputedBindingComparesValues(t *testing.T) {
-	tick, n := core.NewSignal(0), core.NewSignal(1)
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{tick},
-		Render: func() core.Node {
+	tick, n := engine.NewSignal(0), engine.NewSignal(1)
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{tick},
+		Render: func() engine.Node {
 			return h.P(h.Textf("n=%d", n))
 		},
 	}
@@ -117,11 +117,11 @@ func TestReRenderComputedBindingComparesValues(t *testing.T) {
 
 // Text switching between static and bound sends only real changes.
 func TestReRenderTextStaticAndBound(t *testing.T) {
-	bound := core.NewSignal(false)
-	s := core.NewSignal("same")
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{bound},
-		Render: func() core.Node {
+	bound := engine.NewSignal(false)
+	s := engine.NewSignal("same")
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{bound},
+		Render: func() engine.Node {
 			if bound.Get() {
 				return h.P(h.TextS(s))
 			}
@@ -150,14 +150,14 @@ func TestReRenderTextStaticAndBound(t *testing.T) {
 
 // Duplicate attribute names: the last one wins, before and after a diff.
 func TestDiffDuplicateAttrsLastWins(t *testing.T) {
-	v := core.NewSignal(0)
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{v},
-		Render: func() core.Node {
+	v := engine.NewSignal(0)
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{v},
+		Render: func() engine.Node {
 			if v.Get() == 0 {
-				return &core.ElementNode{Tag: "div", Attrs: []core.Attr{{Name: "class", Value: "b"}}}
+				return &engine.ElementNode{Tag: "div", Attrs: []engine.Attr{{Name: "class", Value: "b"}}}
 			}
-			return &core.ElementNode{Tag: "div", Attrs: []core.Attr{{Name: "class", Value: "a"}, {Name: "class", Value: "b"}}}
+			return &engine.ElementNode{Tag: "div", Attrs: []engine.Attr{{Name: "class", Value: "a"}, {Name: "class", Value: "b"}}}
 		},
 	}
 	r := New()

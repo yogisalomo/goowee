@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/runtime"
 )
 
@@ -22,49 +22,49 @@ func TestTypedBindingEncodesLikeBoxed(t *testing.T) {
 		ints = append(ints, one<<53)
 	}
 	strs := []string{"", "a", "héllo", "😀", "a\"b\\c\n", " ", "javascript:alert(1)", "\xff"}
-	var sigs []core.SignalAccessor
+	var sigs []engine.SignalAccessor
 	for _, f := range floats {
-		sigs = append(sigs, core.NewSignal(f))
+		sigs = append(sigs, engine.NewSignal(f))
 	}
 	for _, i := range ints {
-		sigs = append(sigs, core.NewSignal(i))
+		sigs = append(sigs, engine.NewSignal(i))
 	}
 	for _, s := range strs {
-		sigs = append(sigs, core.NewSignal(s))
+		sigs = append(sigs, engine.NewSignal(s))
 	}
-	sigs = append(sigs, core.NewSignal(true), core.NewSignal(false))
+	sigs = append(sigs, engine.NewSignal(true), engine.NewSignal(false))
 
-	binds := []core.Bind{
-		{Target: core.BindToAttr, Name: "data-x"},
-		{Target: core.BindToAttr, Name: "href"},
-		{Target: core.BindToProp, Name: "textContent"},
-		{Target: core.BindToProp, Name: "value"},
-		{Target: core.BindToProp, Name: "src"},
+	binds := []engine.Bind{
+		{Target: engine.BindToAttr, Name: "data-x"},
+		{Target: engine.BindToAttr, Name: "href"},
+		{Target: engine.BindToProp, Name: "textContent"},
+		{Target: engine.BindToProp, Name: "value"},
+		{Target: engine.BindToProp, Name: "src"},
 	}
 	var enc BatchEncoder
 	for _, sig := range sigs {
 		for _, b := range binds {
 			b.Signal = sig
 			typed := runtime.MutationForBind(3, b)
-			if typed.Kind == core.ValAny {
+			if typed.Kind == engine.ValAny {
 				t.Fatalf("%T: no typed value", sig)
 			}
-			boxed := core.Mutation{Type: typed.Type, NodeID: 3, Key: b.Name, Value: typed.Val()}
+			boxed := engine.Mutation{Type: typed.Type, NodeID: 3, Key: b.Name, Value: typed.Val()}
 			// The boxed path formats with fmt: check Val agrees with it.
-			if b.Target == core.BindToAttr || b.Name == "textContent" {
+			if b.Target == engine.BindToAttr || b.Name == "textContent" {
 				want := runtime.SafeURL(b.Name, fmt.Sprintf("%v", sig.Value()))
 				if got := typed.Val(); got != want {
 					t.Errorf("%s=%#v: Val %#v, fmt gives %#v", b.Name, sig.Value(), got, want)
 				}
 			}
-			gotJSON, _ := EncodeBatch([]core.Mutation{typed})
-			wantJSON, _ := EncodeBatch([]core.Mutation{boxed})
+			gotJSON, _ := EncodeBatch([]engine.Mutation{typed})
+			wantJSON, _ := EncodeBatch([]engine.Mutation{boxed})
 			if !bytes.Equal(gotJSON, wantJSON) {
 				t.Errorf("%s=%#v: JSON %s, boxed %s", b.Name, sig.Value(), gotJSON, wantJSON)
 			}
-			got, _ := enc.Encode([]core.Mutation{typed})
+			got, _ := enc.Encode([]engine.Mutation{typed})
 			got = append([]byte(nil), got...)
-			want, _ := enc.Encode([]core.Mutation{boxed})
+			want, _ := enc.Encode([]engine.Mutation{boxed})
 			if !bytes.Equal(got, want) {
 				t.Errorf("%s=%#v: binary % x, boxed % x", b.Name, sig.Value(), got, want)
 			}

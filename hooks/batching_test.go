@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/runtime"
 )
 
@@ -43,9 +45,9 @@ func TestWatch1PassesValue(t *testing.T) {
 
 // UseEffect re-runs once per batch: one cleanup, one run.
 func TestUseEffectRunsOncePerBatch(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	frame := runtime.PushComponent()
 	defer runtime.PopComponent()
 	a, b := core.NewSignal(0), core.NewSignal(0)
@@ -59,7 +61,7 @@ func TestUseEffectRunsOncePerBatch(t *testing.T) {
 	if got := strings.Join(log, ","); got != "run,cleanup,run" {
 		t.Fatalf("log %s, want run,cleanup,run", got)
 	}
-	RunFrameCleanup(frame)
+	engine.RunFrameCleanup(frame)
 	core.Batch(func() { a.Set(2) })
 	if got := strings.Join(log, ","); got != "run,cleanup,run,cleanup" {
 		t.Fatalf("after unmount: %s", got)
@@ -68,9 +70,9 @@ func TestUseEffectRunsOncePerBatch(t *testing.T) {
 
 // An effect disposed while its run is queued doesn't run.
 func TestUseEffectDisposedInTheSameBatch(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	frame := runtime.PushComponent()
 	defer runtime.PopComponent()
 	a := core.NewSignal(0)
@@ -79,7 +81,7 @@ func TestUseEffectDisposedInTheSameBatch(t *testing.T) {
 	sched.RunEffects()
 	core.Batch(func() {
 		a.Set(1)
-		RunFrameCleanup(frame)
+		engine.RunFrameCleanup(frame)
 	})
 	if runs != 1 {
 		t.Fatalf("runs = %d; the disposed effect re-ran", runs)
@@ -108,8 +110,8 @@ func TestEffectWritingItsDepReruns(t *testing.T) {
 // One that always writes its dep is stopped and logged, not looped forever.
 func TestEffectCycleIsBounded(t *testing.T) {
 	var logged []core.LogKind
-	core.SetLogSink(func(e core.LogEntry) { logged = append(logged, e.Kind) })
-	defer core.SetLogSink(nil)
+	engine.SetLogSink(func(e core.LogEntry) { logged = append(logged, e.Kind) })
+	defer engine.SetLogSink(nil)
 	runtime.PushComponent()
 	defer runtime.PopComponent()
 	a, b := core.NewSignal(0), core.NewSignal(0)
@@ -132,9 +134,9 @@ func TestEffectCycleIsBounded(t *testing.T) {
 
 // UseResource with two deps written together fetches once.
 func TestUseResourceFetchesOncePerBatch(t *testing.T) {
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
-	defer core.SetActiveScheduler(nil)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
+	defer engine.SetActiveScheduler(nil)
 	runtime.PushComponent()
 	defer runtime.PopComponent()
 	page, filter := core.NewSignal(1), core.NewSignal("all")

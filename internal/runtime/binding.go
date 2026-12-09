@@ -3,27 +3,27 @@ package runtime
 import (
 	"strconv"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 type boundBinding struct {
-	bind  core.Bind
+	bind  engine.Bind
 	unsub func()
 }
 
 type BindingRegistry struct {
 	bindings  map[int][]boundBinding
-	scheduler *core.Scheduler
+	scheduler *engine.Scheduler
 }
 
-func NewBindingRegistry(scheduler *core.Scheduler) *BindingRegistry {
+func NewBindingRegistry(scheduler *engine.Scheduler) *BindingRegistry {
 	return &BindingRegistry{
 		bindings:  make(map[int][]boundBinding),
 		scheduler: scheduler,
 	}
 }
 
-func (r *BindingRegistry) Bind(nodeID int, b core.Bind) {
+func (r *BindingRegistry) Bind(nodeID int, b engine.Bind) {
 	r.bindings[nodeID] = append(r.bindings[nodeID], r.subscribe(nodeID, b))
 }
 
@@ -34,7 +34,7 @@ func (r *BindingRegistry) Bind(nodeID int, b core.Bind) {
 // signal changed (a per-render Computed, say, or a different signal) is
 // subscribed afresh, and sends its value only when it differs from what the
 // old binding of the same name showed.
-func (r *BindingRegistry) Update(nodeID int, binds []core.Bind, muts *[]core.Mutation) {
+func (r *BindingRegistry) Update(nodeID int, binds []engine.Bind, muts *[]engine.Mutation) {
 	old := r.bindings[nodeID]
 	if len(old) == len(binds) {
 		same := true
@@ -82,12 +82,12 @@ func (r *BindingRegistry) Update(nodeID int, binds []core.Bind, muts *[]core.Mut
 	r.bindings[nodeID] = next
 }
 
-func sameBinding(a, b core.Bind) bool {
+func sameBinding(a, b engine.Bind) bool {
 	return a.Target == b.Target && a.Name == b.Name && a.Signal == b.Signal
 }
 
-func (r *BindingRegistry) subscribe(nodeID int, b core.Bind) boundBinding {
-	var slot core.Slot // its update's place in the frame: a rewrite replaces it
+func (r *BindingRegistry) subscribe(nodeID int, b engine.Bind) boundBinding {
+	var slot engine.Slot // its update's place in the frame: a rewrite replaces it
 	unsub := b.Signal.Subscribe(func() {
 		r.scheduler.EnqueueSlot(MutationForBind(nodeID, b), &slot)
 	})
@@ -106,28 +106,28 @@ func (r *BindingRegistry) Unbind(nodeID int) {
 // MutationForBind turns a binding's current value into its initial DOM write.
 // The same function is used when the signal changes, so SSR, hydration and
 // live updates agree on what a binding means.
-func MutationForBind(nodeID int, b core.Bind) core.Mutation {
+func MutationForBind(nodeID int, b engine.Bind) engine.Mutation {
 	// Generic attribute and property bindings use the typed value path (#136):
 	// no formatting or boxing on the hot update path. Targeted bindings need
 	// their own mutation type and value shape, so they use the boxed path.
-	if b.Target == core.BindToAttr || b.Target == core.BindToAttrText || b.Target == core.BindToProp {
-		if tv, ok := b.Signal.(core.TypedValuer); ok {
-			m := core.Mutation{Type: core.MutSetProperty, NodeID: nodeID, Key: b.Name}
-			if b.Target == core.BindToAttr || b.Target == core.BindToAttrText {
-				m.Type = core.MutSetAttribute
+	if b.Target == engine.BindToAttr || b.Target == engine.BindToAttrText || b.Target == engine.BindToProp {
+		if tv, ok := b.Signal.(engine.TypedValuer); ok {
+			m := engine.Mutation{Type: engine.MutSetProperty, NodeID: nodeID, Key: b.Name}
+			if b.Target == engine.BindToAttr || b.Target == engine.BindToAttrText {
+				m.Type = engine.MutSetAttribute
 			}
-			if m.Kind, m.Str, m.Bits = tv.TypedValue(); m.Kind != core.ValAny {
+			if m.Kind, m.Str, m.Bits = tv.TypedValue(); m.Kind != engine.ValAny {
 				// AttrS removes a false boolean; it must not write "false".
-				if b.Target == core.BindToAttr && m.Kind == core.ValBool && !m.Bool() {
+				if b.Target == engine.BindToAttr && m.Kind == engine.ValBool && !m.Bool() {
 					// AttrS removes a false boolean, but keep its typed value so
 					// both transports encode it exactly as the boxed path does.
-					m.Type = core.MutRemoveAttribute
+					m.Type = engine.MutRemoveAttribute
 					m.AsText()
 					return m
 				}
-				if m.Kind == core.ValString {
+				if m.Kind == engine.ValString {
 					m.Str = SafeURL(b.Name, m.Str) // textContent isn't a URL attribute
-				} else if m.Type == core.MutSetAttribute || b.Name == "textContent" {
+				} else if m.Type == engine.MutSetAttribute || b.Name == "textContent" {
 					m.AsText()
 				}
 				return m
@@ -135,28 +135,28 @@ func MutationForBind(nodeID int, b core.Bind) core.Mutation {
 		}
 	}
 	switch b.Target {
-	case core.BindToAttr, core.BindToAttrText:
+	case engine.BindToAttr, engine.BindToAttrText:
 		v := b.Signal.Value()
-		if b.Target == core.BindToAttr {
+		if b.Target == engine.BindToAttr {
 			if on, ok := v.(bool); ok && !on {
-				return core.Mutation{Type: core.MutRemoveAttribute, NodeID: nodeID, Key: b.Name}
+				return engine.Mutation{Type: engine.MutRemoveAttribute, NodeID: nodeID, Key: b.Name}
 			}
 		}
-		return core.Mutation{
-			Type: core.MutSetAttribute, NodeID: nodeID, Key: b.Name,
+		return engine.Mutation{
+			Type: engine.MutSetAttribute, NodeID: nodeID, Key: b.Name,
 			Value: SafeURL(b.Name, attrText(v)),
 		}
-	case core.BindToClass:
+	case engine.BindToClass:
 		on, _ := b.Signal.Value().(bool)
-		return core.Mutation{Type: core.MutToggleClass, NodeID: nodeID, Key: b.Name, Value: on}
-	case core.BindToStyle:
-		return core.Mutation{
-			Type: core.MutSetStyle, NodeID: nodeID, Key: b.Name,
+		return engine.Mutation{Type: engine.MutToggleClass, NodeID: nodeID, Key: b.Name, Value: on}
+	case engine.BindToStyle:
+		return engine.Mutation{
+			Type: engine.MutSetStyle, NodeID: nodeID, Key: b.Name,
 			Value: styleValue(b.Signal.Value()), NS: b.Unit,
 		}
-	case core.BindToSelectMulti:
+	case engine.BindToSelectMulti:
 		values, _ := b.Signal.Value().([]string)
-		return core.Mutation{Type: core.MutSetSelected, NodeID: nodeID, Value: values}
+		return engine.Mutation{Type: engine.MutSetSelected, NodeID: nodeID, Value: values}
 	}
 	v := b.Signal.Value()
 	if b.Name == "textContent" {
@@ -164,8 +164,8 @@ func MutationForBind(nodeID int, b core.Bind) core.Mutation {
 	} else {
 		v = SafeURLValue(b.Name, v)
 	}
-	return core.Mutation{
-		Type: core.MutSetProperty, NodeID: nodeID, Key: b.Name,
+	return engine.Mutation{
+		Type: engine.MutSetProperty, NodeID: nodeID, Key: b.Name,
 		Value: v,
 	}
 }
@@ -194,7 +194,7 @@ func attrText(v any) string {
 		}
 		return "false"
 	}
-	return core.FormatValue(v)
+	return engine.FormatValue(v)
 }
 
 // styleValue keeps numbers as numbers so the runtime can append a unit (px,
@@ -227,7 +227,7 @@ func styleValue(v any) any {
 	case float64:
 		return n
 	default:
-		return core.FormatValue(v)
+		return engine.FormatValue(v)
 	}
 }
 

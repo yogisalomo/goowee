@@ -6,8 +6,10 @@ import (
 	"syscall/js"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/devtools"
 	"github.com/yogisalomo/goowee/devtools/overlay"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/host"
 	"github.com/yogisalomo/goowee/internal/jsonlite"
 )
@@ -20,7 +22,7 @@ func initDevTools() {
 		devtools.Enable()
 		initInspector()
 	} else {
-		core.TakeEarlyNames() // no inspector to give Named signals to: let them go
+		engine.TakeEarlyNames() // no inspector to give Named signals to: let them go
 	}
 }
 

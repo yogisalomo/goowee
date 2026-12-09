@@ -51,18 +51,15 @@ total := core.Computed(core.Deps(items, tax, discount), func() int {
 ```go
 type SignalAccessor interface { Value() any; Subscribe(func()) func() } // *Signal[T]
 
-type Node interface { /* implemented by the node types below */ }
-type ElementNode struct { ID int; Tag, Namespace string; Key any; Attrs; Props; Binds; Handlers; Children []Node; … }
-type TextNode struct { ID int; Value any }  // a string, or a signal (reactive)
-type ComponentNode struct { Name string; Key any; Render func() Node; … }
+type Node   // an element, text, fragment, component or control flow node; opaque
+type Item   // what an element takes: attribute, property, binding, handler, key or child
 
-// Components: setup runs once, at mount. Identity is name + key — a
+// Components: setup runs once, at mount. Identity is name + key: a
 // different key remounts.
-core.Component(name string, setup func() core.Node) *ComponentNode
+core.Component(name string, setup func() core.Node) core.Node
 // A preserved instance receives new props through its props signal.
-core.ComponentWithProps(name string, props P, setup func(*core.Signal[P]) core.Node) *ComponentNode
+core.ComponentWithProps(name string, props P, setup func(*core.Signal[P]) core.Node) core.Node
 core.SetKey(node core.Node, key any) core.Node // returns node: `return core.SetKey(Card(m), m.ID)`
-type ScopeNode struct { ... }         // created by Show/For/Switch
 ```
 
 ### Context (tree-scoped values)
@@ -409,7 +406,7 @@ hooks.UseEffect([]core.SignalAccessor{deps}, func() func())  // mount + deps + c
 hooks.UsePersist(sig, "cart")                 // also hooks.PersistOptions{Store: storage.Session}
 
 // Scope (for manual scope re-renders — internal use for Show/For/Switch)
-hooks.UseScope()                              // *core.ScopeNode
+hooks.UseScope(fn, deps...)                   // core.Node
 
 // Async data
 res := hooks.UseResource[T]([]core.SignalAccessor{deps}, func(ctx context.Context) (T, error)) // ctx cancelled on refetch/unmount
@@ -456,7 +453,7 @@ r.Navigate(url string)          // "/r/2?t=20#end": Path "/r/2", Query {t: 20}; 
 r.NavigateReplace(url string)   // same, replaceState; "?t=3" keeps the path, "#x" the path and query
 r.Back()
 r.Forward()
-r.Link(path, text string, items ...core.Item) *core.ElementNode // <a>; plain clicks navigate in-app,
+r.Link(path, text string, items ...core.Item) core.Node        // <a>; plain clicks navigate in-app,
                                               // modifier/middle clicks go to the browser
 router.InAppClick(e core.EventData) bool     // the same test, for custom link handlers
 
@@ -667,8 +664,8 @@ cmd.String()                                        // "FillRect(0, 0, 10, 10)"
 ```
 
 Every draw starts from the default context state, on a cleared canvas unless
-`NoClear`. The buffer format is versioned (`canvas.Version`, which equals
-`core.DrawVersion`); serve the `goowee.js` of the same goowee version as the
+`NoClear`. The buffer format is versioned (`canvas.Version`, which the runtime
+checks); serve the `goowee.js` of the same goowee version as the
 app. See [Canvas](../guides/concepts.md#canvas--drawing-from-go).
 
 ---

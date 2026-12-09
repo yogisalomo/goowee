@@ -8,6 +8,7 @@ import (
 	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/gooweetest"
 	"github.com/yogisalomo/goowee/h"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/ssr"
 )
 
@@ -137,8 +138,8 @@ func TestViewOnTheServer(t *testing.T) {
 }
 
 func TestVersionMatchesCore(t *testing.T) {
-	if canvas.Version != core.DrawVersion {
-		t.Fatalf("canvas.Version %d != core.DrawVersion %d", canvas.Version, core.DrawVersion)
+	if canvas.Version != engine.DrawVersion {
+		t.Fatalf("canvas.Version %d != engine.DrawVersion %d", canvas.Version, engine.DrawVersion)
 	}
 }
 

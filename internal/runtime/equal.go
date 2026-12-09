@@ -1,8 +1,8 @@
 package runtime
 
 import (
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/internal/compare"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // SafeEqual reports whether a and b are equal under ==, without ever
@@ -32,5 +32,5 @@ func TextValue(v any) string {
 	if s, ok := v.(string); ok {
 		return s
 	}
-	return core.FormatValue(v) // fmt's %v without fmt (#126)
+	return engine.FormatValue(v) // fmt's %v without fmt (#126)
 }

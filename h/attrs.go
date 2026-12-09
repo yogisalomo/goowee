@@ -1,8 +1,9 @@
 package h
 
 import (
-	"github.com/yogisalomo/goowee/core"
 	"strconv"
+
+	"github.com/yogisalomo/goowee/core"
 )
 
 func Class(v string) core.Item           { return attrItem{"class", v} }

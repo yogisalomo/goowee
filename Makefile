@@ -39,7 +39,7 @@ gooweevet:
 	go vet -vettool=bin/gooweevet ./examples/...
 
 bench:
-	go test -run '^$$' -bench . ./core/ ./internal/dom/
+	go test -run '^$$' -bench . ./internal/engine/ ./internal/dom/
 
 # Performance across releases (docs/perf/README.md): record the benchmarks and
 # wasm size for a release, or compare the tree with the latest (or BASE=vX.Y.Z).

@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/yogisalomo/goowee/core"
 	"math"
 	"reflect"
 	"testing"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 var decodeCases = []string{
@@ -89,9 +90,9 @@ func (n num) MarshalJSON() ([]byte, error) { return []byte(` "n" `), nil }
 
 // Without a hook, what encoding/json alone can write is refused, not guessed.
 func TestAppendLeavesStructsToTheHook(t *testing.T) {
-	prev := core.JSONMarshaler() // host builds install json.Marshal
-	core.UseJSON(nil)
-	defer core.UseJSON(prev)
+	prev := engine.JSONMarshaler() // host builds install json.Marshal
+	engine.UseJSON(nil)
+	defer engine.UseJSON(prev)
 	type pt struct{ X int }
 	for _, v := range []any{pt{1}, []byte("ab"), map[int]string{1: "a"}} {
 		if _, ok := Append(nil, v); ok {

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // scripted is a Transport the test drives by hand.
@@ -80,12 +82,12 @@ func (c *scriptedConn) Close(code int, reason string) {
 // the rest of the test; flush runs what the transport's events posted.
 func install(t *testing.T, tr Transport) (flush func()) {
 	t.Helper()
-	sched := core.NewScheduler()
-	core.SetActiveScheduler(sched)
+	sched := engine.NewScheduler()
+	engine.SetActiveScheduler(sched)
 	prev := SetTransport(tr)
 	t.Cleanup(func() {
 		SetTransport(prev)
-		core.SetActiveScheduler(nil)
+		engine.SetActiveScheduler(nil)
 	})
 	return func() { sched.Flush() }
 }

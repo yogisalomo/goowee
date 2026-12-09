@@ -1,7 +1,8 @@
 # Performance across releases
 
 Each file here is one release's numbers in [benchstat] input format: the Go
-benchmark suite (`./core/`, `./internal/dom/`, `./ssr/`, `-count 6`) plus a
+benchmark suite (`./internal/engine/`, which was `./core/` before #160 and is
+recorded under its name, `./internal/dom/`, `./ssr/`, `-count 6`) plus a
 `BenchmarkExampleWASM` line holding the example app's wasm size raw, gzip `-9`
 and brotli `-q 11` (in bytes).
 

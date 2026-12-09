@@ -94,8 +94,9 @@ Bind a signal instead.
    arguments (applied after the frame's DOM updates; offsets are UTF-16 units:
    `len(utf16.Encode([]rune(s)))`, not `len(s)`). `h.Portal("#modal-root", …)`
    renders outside the current subtree.
-10. **Prefer the typed helpers.** Use `h`'s element/attr/event constructors rather
-    than building `core.ElementNode` literals by hand.
+10. **Build nodes with `h`.** Nodes are opaque: make them with `h`'s element,
+    attribute and event constructors (and `core.Component`), and pass them
+    around as `core.Node`.
 11. **Head metadata → `Metadata` + `Page`.** Wrap `<title>`, `<meta>`, `<link>`,
     `<script>` etc. in `Metadata(...)` anywhere in the tree; they're collected and
     injected into `<head>` by both SSR and DOM renderers. For the full set of

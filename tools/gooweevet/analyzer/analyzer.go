@@ -22,9 +22,11 @@ import (
 )
 
 const (
-	corePkg  = "github.com/yogisalomo/goowee/core"
-	hPkg     = "github.com/yogisalomo/goowee/h"
-	hooksPkg = "github.com/yogisalomo/goowee/hooks"
+	corePkg = "github.com/yogisalomo/goowee/core"
+	// enginePkg defines Signal; core.Signal is an alias of it.
+	enginePkg = "github.com/yogisalomo/goowee/internal/engine"
+	hPkg      = "github.com/yogisalomo/goowee/h"
+	hooksPkg  = "github.com/yogisalomo/goowee/hooks"
 )
 
 // Analyzer is the gooweevet pass.
@@ -111,18 +113,19 @@ func calledFunc(info *types.Info, call *ast.CallExpr) *types.Func {
 	return fn
 }
 
-// isSignal reports whether t is *core.Signal[T].
+// isSignal reports whether t is *core.Signal[T], which is an alias of the
+// engine's Signal.
 func isSignal(t types.Type) bool {
-	p, ok := t.(*types.Pointer)
+	p, ok := types.Unalias(t).(*types.Pointer)
 	if !ok {
 		return false
 	}
-	named, ok := p.Elem().(*types.Named)
+	named, ok := types.Unalias(p.Elem()).(*types.Named)
 	if !ok {
 		return false
 	}
 	obj := named.Origin().Obj()
-	return obj.Pkg() != nil && obj.Pkg().Path() == corePkg && obj.Name() == "Signal"
+	return obj.Pkg() != nil && (obj.Pkg().Path() == enginePkg || obj.Pkg().Path() == corePkg) && obj.Name() == "Signal"
 }
 
 // signalCall reports the receiver of x.Get() (or Set, Peek) when x is a

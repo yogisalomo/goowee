@@ -8,7 +8,9 @@ import (
 	"strconv"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // VirtualList renders only the rows near the viewport. The component's body
@@ -72,8 +74,8 @@ func VirtualListHorizontal() VirtualListOption {
 }
 
 // VirtualListWindowScroll uses the browser window (not the list element) as
-// the scroll container. Useful for a page-length list; ScrollToIndex still
-// works through core.ScrollWindow.
+// the scroll container. Useful for a page-length list; ScrollToIndex then
+// scrolls the window.
 func VirtualListWindowScroll() VirtualListOption {
 	return func(c *virtualListConfig) { c.windowScroll = true }
 }
@@ -441,9 +443,9 @@ func VirtualList[T any](itemsSig *core.Signal[[]T], keyOrHeight any, render func
 				off := tree.prefix(i)
 				setScrollTop(off)
 				if cfg.horizontal {
-					core.ScrollWindow(off, -1)
+					engine.ScrollWindow(off, -1)
 				} else {
-					core.ScrollWindow(-1, off)
+					engine.ScrollWindow(-1, off)
 				}
 			},
 			toKey: func(key string) {

@@ -5,24 +5,24 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // withDevChecks turns dev checks on and captures dependency warnings.
-func withDevChecks(t *testing.T) *[]core.LogEntry {
+func withDevChecks(t *testing.T) *[]engine.LogEntry {
 	t.Helper()
-	var warns []core.LogEntry
-	core.SetDevChecks(true)
-	core.SetLogSink(func(e core.LogEntry) {
-		if e.Kind == core.LogWarn && strings.Contains(e.Message, "declared dependency") {
+	var warns []engine.LogEntry
+	engine.SetDevChecks(true)
+	engine.SetLogSink(func(e engine.LogEntry) {
+		if e.Kind == engine.LogWarn && strings.Contains(e.Message, "declared dependency") {
 			warns = append(warns, e)
 		}
 	})
 	t.Cleanup(func() {
-		core.SetDevChecks(false)
-		core.SetLogSink(nil)
+		engine.SetDevChecks(false)
+		engine.SetLogSink(nil)
 	})
 	return &warns
 }
@@ -32,9 +32,9 @@ type row struct{ ID int }
 // #74: the classic miss — a For row reads a signal the For doesn't depend on.
 func TestDevCheckFlagsUndeclaredReadInFor(t *testing.T) {
 	warns := withDevChecks(t)
-	items := core.NewSignal([]row{{1}, {2}})
-	selected := core.NewSignal(1)
-	mount(t, h.Ul(h.For(items, func(r row) int { return r.ID }, func(r row) core.Node {
+	items := engine.NewSignal([]row{{1}, {2}})
+	selected := engine.NewSignal(1)
+	mount(t, h.Ul(h.For(items, func(r row) int { return r.ID }, func(r row) engine.Node {
 		cls := ""
 		if selected.Get() == r.ID { // undeclared: For only depends on items
 			cls = "on"
@@ -54,14 +54,14 @@ func TestDevCheckFlagsUndeclaredReadInFor(t *testing.T) {
 // not reported.
 func TestDevCheckNoFalsePositives(t *testing.T) {
 	warns := withDevChecks(t)
-	a, b := core.NewSignal(1), core.NewSignal(2)
-	sum := core.Computed([]core.SignalAccessor{a, b}, func() int { return a.Get() + b.Get() })
-	show := core.NewSignal(true)
+	a, b := engine.NewSignal(1), engine.NewSignal(2)
+	sum := engine.Computed([]engine.SignalAccessor{a, b}, func() int { return a.Get() + b.Get() })
+	show := engine.NewSignal(true)
 	r, d := mount(t, h.Div(
-		hooks.UseScope(func() core.Node {
+		hooks.UseScope(func() engine.Node {
 			return h.P(h.Text(string(rune('0' + sum.Get() + a.Peek())))) // sum declared; a peeked
 		}, sum),
-		h.Show(show, func() core.Node { return h.Span(h.Textf("%d", b)) }),
+		h.Show(show, func() engine.Node { return h.Span(h.Textf("%d", b)) }),
 	))
 	a.Set(5)
 	flush(r, d)
@@ -73,8 +73,8 @@ func TestDevCheckNoFalsePositives(t *testing.T) {
 // A Computed that reads an undeclared signal is flagged too.
 func TestDevCheckFlagsComputed(t *testing.T) {
 	warns := withDevChecks(t)
-	a, b := core.NewSignal(1), core.NewSignal(2)
-	c := core.Computed([]core.SignalAccessor{a}, func() int { return a.Get() + b.Get() })
+	a, b := engine.NewSignal(1), engine.NewSignal(2)
+	c := engine.Computed([]engine.SignalAccessor{a}, func() int { return a.Get() + b.Get() })
 	c.Get()
 	if len(*warns) != 1 || (*warns)[0].Fields["in"] != "Computed" {
 		t.Fatalf("want one Computed warning, got %+v", *warns)
@@ -84,14 +84,14 @@ func TestDevCheckFlagsComputed(t *testing.T) {
 // With dev checks off nothing is tracked or reported.
 func TestDevCheckOffByDefault(t *testing.T) {
 	var warns int
-	core.SetLogSink(func(e core.LogEntry) {
+	engine.SetLogSink(func(e engine.LogEntry) {
 		if strings.Contains(e.Message, "declared dependency") {
 			warns++
 		}
 	})
-	defer core.SetLogSink(nil)
-	a, b := core.NewSignal(1), core.NewSignal(2)
-	core.Computed([]core.SignalAccessor{a}, func() int { return a.Get() + b.Get() }).Get()
+	defer engine.SetLogSink(nil)
+	a, b := engine.NewSignal(1), engine.NewSignal(2)
+	engine.Computed([]engine.SignalAccessor{a}, func() int { return a.Get() + b.Get() }).Get()
 	if warns != 0 {
 		t.Fatal("dev checks must be off unless enabled")
 	}

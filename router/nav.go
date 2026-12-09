@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/yogisalomo/goowee/core"
+
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
 )
@@ -82,12 +83,12 @@ func pathActive(current, to string) bool {
 //
 // NavLink owns the "class" and "aria-current" attributes — pass other
 // attributes and children (ID, Title, an icon, …) in items.
-func (r *Router) NavLink(to, text string, items ...core.Item) *core.ElementNode {
+func (r *Router) NavLink(to, text string, items ...core.Item) core.Node {
 	return r.NavLinkTo(to, append([]core.Item{h.Text(text)}, items...)...)
 }
 
 // NavLinkTo is NavLink with arbitrary content.
-func (r *Router) NavLinkTo(to string, items ...core.Item) *core.ElementNode {
+func (r *Router) NavLinkTo(to string, items ...core.Item) core.Node {
 	target := navTargetPath(to)
 	path := r.linkPath()
 	active := core.Computed([]core.SignalAccessor{path}, func() bool {

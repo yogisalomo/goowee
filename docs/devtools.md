@@ -142,7 +142,7 @@ GOOS=js GOARCH=wasm go build -tags goowee_nodev -o dist/main.wasm ./cmd/app
 ```
 
 The build links no `goowee/devtools` code (a test checks the wasm's name
-section), and `core.SetDevChecks` does nothing in it. `?goowee-dev` then turns
+section), and goowee's dependency checks compile to nothing. `?goowee-dev` then turns
 nothing on, and `goowee.inspect()` and `goowee.changes()` print "built without
 dev tools". Everything else works the same, and the E2E smoke test runs on
 both builds. On the minimal app the tag saves about 105 KB of wasm, or 15 KB

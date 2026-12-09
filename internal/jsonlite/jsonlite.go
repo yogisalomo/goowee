@@ -3,7 +3,7 @@
 // encoding/json, which costs about 220 KB of WASM (#126). It handles plain
 // values: objects, arrays, strings, numbers, bools and null, read as
 // encoding/json reads them into an any (objects as map[string]any, numbers as
-// float64). Values of other Go types are written through core.UseJSON's
+// float64). Values of other Go types are written through engine.UseJSON's
 // marshaler when there is one (host builds always have encoding/json).
 package jsonlite
 
@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/jsontext"
 )
 
@@ -27,7 +27,7 @@ func DecodeObject(s string) (map[string]any, error) { return jsontext.DecodeObje
 
 // Append appends v as JSON. It writes nil, bools, strings, Go's integer and
 // float types, []any, map[string]any, []string, map[string]string and
-// []map[string]any itself, and anything else through core.UseJSON's
+// []map[string]any itself, and anything else through engine.UseJSON's
 // marshaler; without one, it reports false. NaN and infinities report false,
 // as encoding/json fails on them.
 func Append(b []byte, v any) ([]byte, bool) {
@@ -165,7 +165,7 @@ func appendMarshaler(b []byte, v any, m marshaler) ([]byte, bool) {
 }
 
 func appendWithHook(b []byte, v any) ([]byte, bool) {
-	if marshal := core.JSONMarshaler(); marshal != nil {
+	if marshal := engine.JSONMarshaler(); marshal != nil {
 		data, err := marshal(v)
 		if err != nil {
 			return b, false

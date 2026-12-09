@@ -5,8 +5,7 @@ import (
 	goruntime "runtime"
 	"slices"
 
-	"github.com/yogisalomo/goowee/core"
-	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/runtime"
 	"github.com/yogisalomo/goowee/internal/walker"
 )
@@ -27,12 +26,12 @@ const portalParent = -2
 // scopeInfo is the renderer's state for one mounted scope. It moves from the
 // old ScopeNode to the new one when a parent re-render adopts the scope.
 type scopeInfo struct {
-	seq         int                  // mount order; parents re-render before children
-	parentID    int                  // DOM parent (best effort; JS inserts at the anchor's real parent)
-	owner       *core.ComponentFrame // owns the hooks called by the current render
-	ownerParent *core.ComponentFrame // the frame the scope was mounted under
-	ns          string               // XML namespace the scope's content inherits (SVG)
-	ctx         *walker.Context      // context values in scope where the scope is mounted
+	seq         int                    // mount order; parents re-render before children
+	parentID    int                    // DOM parent (best effort; JS inserts at the anchor's real parent)
+	owner       *engine.ComponentFrame // owns the hooks called by the current render
+	ownerParent *engine.ComponentFrame // the frame the scope was mounted under
+	ns          string                 // XML namespace the scope's content inherits (SVG)
+	ctx         *walker.Context        // context values in scope where the scope is mounted
 }
 
 type scopeState struct {
@@ -45,27 +44,27 @@ type scopeState struct {
 type DOMRenderer struct {
 	walker.Walker
 	Bindings  *runtime.BindingRegistry
-	Scheduler *core.Scheduler
+	Scheduler *engine.Scheduler
 	Registry  *NodeRegistry
 
 	parentStack    []int
 	freshParent    int // the real parent while parentStack's top is `detached`
 	scopeSeq       int // monotonic mount order
 	scopeStack     []scopeState
-	scopes         map[*core.ScopeNode]*scopeInfo
-	root           core.Node // the tree Render mounted (for Unmount)
-	rootParent     int       // the id of the container the root mounts into (0: #root)
-	hydrating      bool      // initial render claims server-rendered nodes
-	hydrateDynamic bool      // within a Dynamic subtree: re-apply values so client wins
-	currentNS      string    // XML namespace inherited by the subtree being rendered (SVG)
-	muts           *[]core.Mutation
+	scopes         map[*engine.ScopeNode]*scopeInfo
+	root           engine.Node // the tree Render mounted (for Unmount)
+	rootParent     int         // the id of the container the root mounts into (0: #root)
+	hydrating      bool        // initial render claims server-rendered nodes
+	hydrateDynamic bool        // within a Dynamic subtree: re-apply values so client wins
+	currentNS      string      // XML namespace inherited by the subtree being rendered (SVG)
+	muts           *[]engine.Mutation
 
 	// Recovery bookkeeping. While a walk that may be abandoned is in progress
 	// (an error boundary's child, a scope re-render), every scope subscribed or
 	// adopted is recorded here so a panic can release the ones the failed walk
 	// touched. Truncated once the outermost such walk ends.
 	recoveryDepth  int
-	recoveryScopes []*core.ScopeNode
+	recoveryScopes []*engine.ScopeNode
 }
 
 // SetHydrating puts the renderer into hydration mode for the next Render: it
@@ -78,13 +77,13 @@ type DOMRenderer struct {
 func (r *DOMRenderer) SetHydrating(h bool) { r.hydrating = h }
 
 func New() *DOMRenderer {
-	sched := core.NewScheduler()
+	sched := engine.NewScheduler()
 	r := &DOMRenderer{
 		Walker:    *walker.New(),
 		Scheduler: sched,
 		Bindings:  runtime.NewBindingRegistry(sched),
 		Registry:  NewNodeRegistry(),
-		scopes:    map[*core.ScopeNode]*scopeInfo{},
+		scopes:    map[*engine.ScopeNode]*scopeInfo{},
 	}
 	sched.DescribeDirty = r.describeScope
 	return r
@@ -94,10 +93,10 @@ func New() *DOMRenderer {
 // the path of the component it renders in, as goowee.inspect() shows it
 // ("/0/2"). Dev mode only; "" otherwise.
 func (r *DOMRenderer) describeScope(key any) string {
-	if !core.DevChecks() {
+	if !engine.DevChecks() {
 		return ""
 	}
-	sn, ok := key.(*core.ScopeNode)
+	sn, ok := key.(*engine.ScopeNode)
 	if !ok {
 		return ""
 	}
@@ -124,7 +123,7 @@ func NewRoot(base *DOMRenderer, rootParent int) *DOMRenderer {
 		Scheduler:  base.Scheduler,
 		Bindings:   base.Bindings,
 		Registry:   base.Registry,
-		scopes:     map[*core.ScopeNode]*scopeInfo{},
+		scopes:     map[*engine.ScopeNode]*scopeInfo{},
 		rootParent: rootParent,
 	}
 	r.Walker.ShareIDs(&base.Walker)
@@ -144,17 +143,17 @@ func NewRoot(base *DOMRenderer, rootParent int) *DOMRenderer {
 func (r *DOMRenderer) SetRootParent(id int) { r.rootParent = id }
 
 func (r *DOMRenderer) Reset() {
-	r.Scheduler = core.NewScheduler()
+	r.Scheduler = engine.NewScheduler()
 	r.Scheduler.DescribeDirty = r.describeScope
 	r.Walker.Reset()
 	r.Bindings = runtime.NewBindingRegistry(r.Scheduler)
 	r.Registry = NewNodeRegistry()
-	r.scopes = map[*core.ScopeNode]*scopeInfo{}
+	r.scopes = map[*engine.ScopeNode]*scopeInfo{}
 }
 
 var _ walker.Visitor = (*DOMRenderer)(nil)
 
-func (r *DOMRenderer) Render(n core.Node) ([]core.Mutation, int) {
+func (r *DOMRenderer) Render(n engine.Node) ([]engine.Mutation, int) {
 	// Hydration is a property of this one initial render; re-renders are normal.
 	hydrating := r.hydrating
 	defer func() { r.hydrating = false }()
@@ -168,11 +167,11 @@ func (r *DOMRenderer) Render(n core.Node) ([]core.Mutation, int) {
 	// Effect first-runs wait on this renderer's scheduler for the DOM.
 	defer runtime.SetEffectQueue(runtime.SetEffectQueue(r.Scheduler.QueueEffect))
 
-	n = core.FlatTree(n)
+	n = engine.FlatTree(n)
 	// Sized for the tree's elements and text up front (+1: the root's
 	// append); components and scopes reserve their own content as the walk
 	// reaches them (Reserve).
-	muts := make([]core.Mutation, 0, mutationEstimate(n, hydrating)+1)
+	muts := make([]engine.Mutation, 0, mutationEstimate(n, hydrating)+1)
 	r.muts = &muts
 	r.root = n
 	rootID := r.Walker.Walk(n, r)
@@ -180,8 +179,8 @@ func (r *DOMRenderer) Render(n core.Node) ([]core.Mutation, int) {
 	if rootID != 0 && !hydrating {
 		// When hydrating, the root is already attached to #root by the server.
 		// Fragments and scopes attach their own content to the root container.
-		muts = append(muts, core.Mutation{
-			Type: core.MutAppendChild, NodeID: r.rootParent, ChildID: rootID,
+		muts = append(muts, engine.Mutation{
+			Type: engine.MutAppendChild, NodeID: r.rootParent, ChildID: rootID,
 		})
 	}
 	return muts, firstRoot(n)
@@ -194,7 +193,7 @@ func (r *DOMRenderer) Unmount() {
 	if r.root == nil {
 		return
 	}
-	var muts []core.Mutation
+	var muts []engine.Mutation
 	r.emitRemoveTree(r.root, &muts)
 	r.root = nil
 	r.Scheduler.Enqueue(muts...)
@@ -204,7 +203,7 @@ func (r *DOMRenderer) Unmount() {
 // the walker visits them, so a large subtree grows the buffer once rather than
 // by doubling (#203: a 1,000-row mount reallocated it 14 times, most of the
 // render's 8 MB). It is the walker.Reserver hook.
-func (r *DOMRenderer) Reserve(n core.Node) {
+func (r *DOMRenderer) Reserve(n engine.Node) {
 	if r.muts == nil {
 		return
 	}
@@ -218,9 +217,9 @@ func (r *DOMRenderer) Reserve(n core.Node) {
 // the parent; per text node its creation, text and append. When hydrating,
 // one claim per node. Components and scopes count 0: their content isn't
 // known until they render, and they reserve for it then.
-func mutationEstimate(n core.Node, hydrating bool) int {
+func mutationEstimate(n engine.Node, hydrating bool) int {
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v == nil {
 			return 0
 		}
@@ -232,7 +231,7 @@ func mutationEstimate(n core.Node, hydrating bool) int {
 			c += mutationEstimate(child, hydrating)
 		}
 		return c
-	case *core.TextNode:
+	case *engine.TextNode:
 		if v == nil {
 			return 0
 		}
@@ -240,7 +239,7 @@ func mutationEstimate(n core.Node, hydrating bool) int {
 			return 1
 		}
 		return 3
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		if v == nil {
 			return 0
 		}
@@ -256,7 +255,7 @@ func mutationEstimate(n core.Node, hydrating bool) int {
 // renderFresh walks n as a brand-new subtree inside a diff. Its top-level
 // nodes are left unattached — the caller places rootIDs(n) — while everything
 // below them is attached as usual.
-func (r *DOMRenderer) renderFresh(n core.Node, parentID int, muts *[]core.Mutation) {
+func (r *DOMRenderer) renderFresh(n engine.Node, parentID int, muts *[]engine.Mutation) {
 	savedMuts, savedFresh := r.muts, r.freshParent
 	r.muts, r.freshParent = muts, parentID
 	r.parentStack = append(r.parentStack, detached)
@@ -275,14 +274,14 @@ func (r *DOMRenderer) currentParent() int {
 }
 
 func (r *DOMRenderer) appendChild(parentID, childID int) {
-	*r.muts = append(*r.muts, core.Mutation{Type: core.MutAppendChild, NodeID: parentID, ChildID: childID})
+	*r.muts = append(*r.muts, engine.Mutation{Type: engine.MutAppendChild, NodeID: parentID, ChildID: childID})
 }
 
 // ---------------------------------------------------------------------------
 // walker.Visitor implementation
 // ---------------------------------------------------------------------------
 
-func (r *DOMRenderer) VisitElement(id int, el *core.ElementNode, walkChild func(core.Node) int) {
+func (r *DOMRenderer) VisitElement(id int, el *engine.ElementNode, walkChild func(engine.Node) int) {
 	if el == nil {
 		return
 	}
@@ -292,8 +291,8 @@ func (r *DOMRenderer) VisitElement(id int, el *core.ElementNode, walkChild func(
 	}
 	prevNS := r.currentNS
 	if r.hydrating {
-		*r.muts = append(*r.muts, core.Mutation{
-			Type: core.MutHydrate, NodeID: id, Key: hydrateKey(el), Value: el.Tag,
+		*r.muts = append(*r.muts, engine.Mutation{
+			Type: engine.MutHydrate, NodeID: id, Key: hydrateKey(el), Value: el.Tag,
 		})
 		dynamic := r.hydrateDynamic || el.Dynamic
 		if dynamic {
@@ -318,8 +317,8 @@ func (r *DOMRenderer) VisitElement(id int, el *core.ElementNode, walkChild func(
 		return
 	}
 
-	*r.muts = append(*r.muts, core.Mutation{
-		Type: core.MutCreateElement, NodeID: id, Key: "tag", Value: el.Tag, NS: ns,
+	*r.muts = append(*r.muts, engine.Mutation{
+		Type: engine.MutCreateElement, NodeID: id, Key: "tag", Value: el.Tag, NS: ns,
 	})
 
 	r.emitAttrs(id, el)
@@ -346,9 +345,9 @@ func (r *DOMRenderer) VisitElement(id int, el *core.ElementNode, walkChild func(
 // nothing there (ADR-033). Any other Hydrate has Key "tag".
 const HydrateOpaque = "opaque"
 
-func hydrateKey(el *core.ElementNode) string {
+func hydrateKey(el *engine.ElementNode) string {
 	for _, b := range el.Binds {
-		if b.Target == core.BindToProp && b.Name == "textContent" {
+		if b.Target == engine.BindToProp && b.Name == "textContent" {
 			return HydrateOpaque
 		}
 	}
@@ -363,7 +362,7 @@ func hydrateKey(el *core.ElementNode) string {
 // childNS is the namespace an element's children inherit: the element's own,
 // except that an SVG <foreignObject> holds HTML.
 func childNS(tag, ns string) string {
-	if tag == "foreignObject" && ns == core.SVGNamespace {
+	if tag == "foreignObject" && ns == engine.SVGNamespace {
 		return ""
 	}
 	return ns
@@ -372,52 +371,52 @@ func childNS(tag, ns string) string {
 // emitAttrs emits an element's static attributes and properties — skipping
 // invalid attribute names (setAttribute would throw) and blocking script URLs,
 // with the same rules as SSR.
-func (r *DOMRenderer) emitAttrs(id int, el *core.ElementNode) {
+func (r *DOMRenderer) emitAttrs(id int, el *engine.ElementNode) {
 	for _, a := range el.Attrs {
 		if !runtime.ValidAttrName(a.Name) {
 			runtime.WarnInvalidAttr(a.Name)
 			continue
 		}
-		*r.muts = append(*r.muts, core.Mutation{Type: core.MutSetAttribute, NodeID: id, Key: a.Name, Value: runtime.SafeURL(a.Name, a.Value)})
+		*r.muts = append(*r.muts, engine.Mutation{Type: engine.MutSetAttribute, NodeID: id, Key: a.Name, Value: runtime.SafeURL(a.Name, a.Value)})
 	}
 	for _, p := range el.Props {
-		*r.muts = append(*r.muts, core.Mutation{Type: core.MutSetProperty, NodeID: id, Key: p.Name, Value: runtime.SafeURLValue(p.Name, p.Value)})
+		*r.muts = append(*r.muts, engine.Mutation{Type: engine.MutSetProperty, NodeID: id, Key: p.Name, Value: runtime.SafeURLValue(p.Name, p.Value)})
 	}
 }
 
-func (r *DOMRenderer) VisitText(id int, tn *core.TextNode) {
+func (r *DOMRenderer) VisitText(id int, tn *engine.TextNode) {
 	if tn == nil {
 		return
 	}
 	if r.hydrating {
-		*r.muts = append(*r.muts, core.Mutation{
-			Type: core.MutHydrate, NodeID: id, Key: "tag", Value: "#text",
+		*r.muts = append(*r.muts, engine.Mutation{
+			Type: engine.MutHydrate, NodeID: id, Key: "tag", Value: "#text",
 		})
-		if sig, ok := tn.Value.(core.SignalAccessor); ok {
-			r.Bindings.Bind(id, core.Bind{Target: core.BindToProp, Name: "textContent", Signal: sig})
+		if sig, ok := tn.Value.(engine.SignalAccessor); ok {
+			r.Bindings.Bind(id, engine.Bind{Target: engine.BindToProp, Name: "textContent", Signal: sig})
 			if r.hydrateDynamic {
-				*r.muts = append(*r.muts, core.Mutation{Type: core.MutSetProperty, NodeID: id, Key: "textContent", Value: runtime.TextValue(sig.Value())})
+				*r.muts = append(*r.muts, engine.Mutation{Type: engine.MutSetProperty, NodeID: id, Key: "textContent", Value: runtime.TextValue(sig.Value())})
 			}
 		} else if r.hydrateDynamic {
 			if s, ok := tn.Value.(string); ok {
-				*r.muts = append(*r.muts, core.Mutation{Type: core.MutSetProperty, NodeID: id, Key: "textContent", Value: s})
+				*r.muts = append(*r.muts, engine.Mutation{Type: engine.MutSetProperty, NodeID: id, Key: "textContent", Value: s})
 			}
 		}
 		return
 	}
-	*r.muts = append(*r.muts, core.Mutation{
-		Type: core.MutCreateElement, NodeID: id, Key: "tag", Value: "#text",
+	*r.muts = append(*r.muts, engine.Mutation{
+		Type: engine.MutCreateElement, NodeID: id, Key: "tag", Value: "#text",
 	})
 	switch val := tn.Value.(type) {
 	case string:
-		*r.muts = append(*r.muts, core.Mutation{Type: core.MutSetProperty, NodeID: id, Key: "textContent", Value: val})
-	case core.SignalAccessor:
-		r.Bindings.Bind(id, core.Bind{Target: core.BindToProp, Name: "textContent", Signal: val})
-		*r.muts = append(*r.muts, core.Mutation{Type: core.MutSetProperty, NodeID: id, Key: "textContent", Value: runtime.TextValue(val.Value())})
+		*r.muts = append(*r.muts, engine.Mutation{Type: engine.MutSetProperty, NodeID: id, Key: "textContent", Value: val})
+	case engine.SignalAccessor:
+		r.Bindings.Bind(id, engine.Bind{Target: engine.BindToProp, Name: "textContent", Signal: val})
+		*r.muts = append(*r.muts, engine.Mutation{Type: engine.MutSetProperty, NodeID: id, Key: "textContent", Value: runtime.TextValue(val.Value())})
 	}
 }
 
-func (r *DOMRenderer) VisitFragment(fn *core.FragmentNode, walkChild func(core.Node) int) {
+func (r *DOMRenderer) VisitFragment(fn *engine.FragmentNode, walkChild func(engine.Node) int) {
 	if fn == nil {
 		return
 	}
@@ -430,7 +429,7 @@ func (r *DOMRenderer) VisitFragment(fn *core.FragmentNode, walkChild func(core.N
 	}
 }
 
-func (r *DOMRenderer) VisitMetadata(mn *core.MetadataNode, walkChild func(core.Node) int) {
+func (r *DOMRenderer) VisitMetadata(mn *engine.MetadataNode, walkChild func(engine.Node) int) {
 	if mn == nil {
 		return
 	}
@@ -444,10 +443,10 @@ func (r *DOMRenderer) VisitMetadata(mn *core.MetadataNode, walkChild func(core.N
 		// be bound to a signal (TitleS), so it is rendered for real and the
 		// runtime swaps it for the server's (only the first <title> counts).
 		saved := r.muts
-		var discard []core.Mutation
+		var discard []engine.Mutation
 		for _, child := range flatHead(mn.Children) {
-			if el, ok := child.(*core.ElementNode); ok && el != nil && el.Tag == "title" {
-				r.renderInto("head", []core.Node{child}, saved)
+			if el, ok := child.(*engine.ElementNode); ok && el != nil && el.Tag == "title" {
+				r.renderInto("head", []engine.Node{child}, saved)
 				continue
 			}
 			r.muts = &discard
@@ -464,10 +463,10 @@ func (r *DOMRenderer) VisitMetadata(mn *core.MetadataNode, walkChild func(core.N
 // flatHead expands fragments (Page returns one) so each head element can be
 // handled on its own; a fragment allocates no id, so the walk's ids are the
 // same either way.
-func flatHead(children []core.Node) []core.Node {
-	var out []core.Node
+func flatHead(children []engine.Node) []engine.Node {
+	var out []engine.Node
 	for _, c := range children {
-		if f, ok := c.(*core.FragmentNode); ok && f != nil {
+		if f, ok := c.(*engine.FragmentNode); ok && f != nil {
 			out = append(out, flatHead(f.Children)...)
 			continue
 		}
@@ -476,7 +475,7 @@ func flatHead(children []core.Node) []core.Node {
 	return out
 }
 
-func (r *DOMRenderer) VisitPortal(pn *core.PortalNode, walkChild func(core.Node) int) {
+func (r *DOMRenderer) VisitPortal(pn *engine.PortalNode, walkChild func(engine.Node) int) {
 	if pn == nil {
 		return
 	}
@@ -484,8 +483,8 @@ func (r *DOMRenderer) VisitPortal(pn *core.PortalNode, walkChild func(core.Node)
 	// The anchor follows the content, so a re-render can place new content
 	// before it (diffPortal).
 	*r.muts = append(*r.muts,
-		core.Mutation{Type: core.MutCreateElement, NodeID: pn.Anchor, Key: "tag", Value: "#comment"},
-		core.Mutation{Type: core.MutPortalAppend, NodeID: 0, ChildID: pn.Anchor, Value: pn.Target},
+		engine.Mutation{Type: engine.MutCreateElement, NodeID: pn.Anchor, Key: "tag", Value: "#comment"},
+		engine.Mutation{Type: engine.MutPortalAppend, NodeID: 0, ChildID: pn.Anchor, Value: pn.Target},
 	)
 }
 
@@ -493,21 +492,21 @@ func (r *DOMRenderer) VisitPortal(pn *core.PortalNode, walkChild func(core.Node)
 // matched by selector (a portal target, or "head" for metadata). The content
 // is client-side: never claimed, even during hydration, since the server does
 // not render it in place.
-func (r *DOMRenderer) renderInto(selector string, children []core.Node, muts *[]core.Mutation) {
+func (r *DOMRenderer) renderInto(selector string, children []engine.Node, muts *[]engine.Mutation) {
 	prevHydrating, prevNS := r.hydrating, r.currentNS
 	r.hydrating, r.currentNS = false, ""
 	for _, child := range children {
 		r.renderFresh(child, portalParent, muts)
 		for _, id := range rootIDs(child) {
-			*muts = append(*muts, core.Mutation{
-				Type: core.MutPortalAppend, NodeID: 0, ChildID: id, Value: selector,
+			*muts = append(*muts, engine.Mutation{
+				Type: engine.MutPortalAppend, NodeID: 0, ChildID: id, Value: selector,
 			})
 		}
 	}
 	r.hydrating, r.currentNS = prevHydrating, prevNS
 }
 
-func (r *DOMRenderer) VisitErrorBoundary(ebn *core.ErrorBoundaryNode, walkInner func() int) int {
+func (r *DOMRenderer) VisitErrorBoundary(ebn *engine.ErrorBoundaryNode, walkInner func() int) int {
 	if ebn == nil {
 		return 0
 	}
@@ -517,7 +516,7 @@ func (r *DOMRenderer) VisitErrorBoundary(ebn *core.ErrorBoundaryNode, walkInner 
 	mark := r.beginRecoverable()
 	owner := runtime.PushOwner() // every frame the child creates hangs off this
 
-	var childMuts []core.Mutation
+	var childMuts []engine.Mutation
 	savedMuts := r.muts
 	r.muts = &childMuts
 	var stack string
@@ -536,8 +535,8 @@ func (r *DOMRenderer) VisitErrorBoundary(ebn *core.ErrorBoundaryNode, walkInner 
 		runtime.RestoreFrameStack(frameDepth)
 		r.currentNS, r.hydrateDynamic = savedNS, savedDyn
 		r.abandon(mark, owner)
-		core.Log(core.LogRecoverErrorBoundary, "caught panic, rendering fallback", boundaryFields("render", rec, stack))
-		fb := core.FlatTree(ebn.Fallback(rec))
+		engine.Log(engine.LogRecoverErrorBoundary, "caught panic, rendering fallback", boundaryFields("render", rec, stack))
+		fb := engine.FlatTree(ebn.Fallback(rec))
 		ebn.Prev = fb
 		return r.Walker.Walk(fb, r)
 	}
@@ -548,17 +547,17 @@ func (r *DOMRenderer) VisitErrorBoundary(ebn *core.ErrorBoundaryNode, walkInner 
 	return id
 }
 
-func (r *DOMRenderer) VisitComponentEnter(cn *core.ComponentNode) {
+func (r *DOMRenderer) VisitComponentEnter(cn *engine.ComponentNode) {
 	// The walker handles PushComponent / PopComponent and Render.
 }
 
-func (r *DOMRenderer) VisitComponentLeave(cn *core.ComponentNode, innerID int) {
+func (r *DOMRenderer) VisitComponentLeave(cn *engine.ComponentNode, innerID int) {
 	if cn.Frame != nil {
 		cn.Frame.RootNodeIDs = []int{innerID}
 	}
 }
 
-func (r *DOMRenderer) VisitScopeEnter(sn *core.ScopeNode) {
+func (r *DOMRenderer) VisitScopeEnter(sn *engine.ScopeNode) {
 	// seq is taken on entry, so an enclosing scope always orders before the
 	// scopes inside it (Flush re-renders parent-before-child).
 	r.scopeSeq++
@@ -571,19 +570,19 @@ func (r *DOMRenderer) VisitScopeEnter(sn *core.ScopeNode) {
 	runtime.PushOwner()
 }
 
-func (r *DOMRenderer) VisitScopeLeave(sn *core.ScopeNode, innerID int) int {
+func (r *DOMRenderer) VisitScopeLeave(sn *engine.ScopeNode, innerID int) int {
 	owner := runtime.CurrentComponent()
 	runtime.PopComponent()
 	st := r.scopeStack[len(r.scopeStack)-1]
 	r.scopeStack = r.scopeStack[:len(r.scopeStack)-1]
 
 	if r.hydrating {
-		*r.muts = append(*r.muts, core.Mutation{
-			Type: core.MutHydrate, NodeID: sn.Anchor, Key: "tag", Value: "#comment",
+		*r.muts = append(*r.muts, engine.Mutation{
+			Type: engine.MutHydrate, NodeID: sn.Anchor, Key: "tag", Value: "#comment",
 		})
 	} else {
-		*r.muts = append(*r.muts, core.Mutation{
-			Type: core.MutCreateElement, NodeID: sn.Anchor, Key: "tag", Value: "#comment",
+		*r.muts = append(*r.muts, engine.Mutation{
+			Type: engine.MutCreateElement, NodeID: sn.Anchor, Key: "tag", Value: "#comment",
 		})
 		// A scope attaches its own content and end anchor, in order, so the
 		// anchor always sits right after the content.
@@ -604,7 +603,7 @@ func (r *DOMRenderer) VisitScopeLeave(sn *core.ScopeNode, innerID int) int {
 	return 0
 }
 
-func (r *DOMRenderer) subscribeScope(sn *core.ScopeNode, info *scopeInfo) {
+func (r *DOMRenderer) subscribeScope(sn *engine.ScopeNode, info *scopeInfo) {
 	if r.recoveryDepth > 0 {
 		r.recoveryScopes = append(r.recoveryScopes, sn)
 	}
@@ -616,7 +615,7 @@ func (r *DOMRenderer) subscribeScope(sn *core.ScopeNode, info *scopeInfo) {
 	}
 }
 
-func unsubscribeScope(sn *core.ScopeNode) {
+func unsubscribeScope(sn *engine.ScopeNode) {
 	for _, u := range sn.Unsubs {
 		if u != nil {
 			u()
@@ -625,23 +624,23 @@ func unsubscribeScope(sn *core.ScopeNode) {
 	sn.Unsubs = nil
 }
 
-func (r *DOMRenderer) VisitRaw(id int, rn *core.RawNode) {
+func (r *DOMRenderer) VisitRaw(id int, rn *engine.RawNode) {
 	if rn == nil {
 		return
 	}
 	if r.hydrating {
 		// SSR renders a raw node as a <div> wrapper; claim it as one, and
 		// not the HTML inside it.
-		*r.muts = append(*r.muts, core.Mutation{
-			Type: core.MutHydrate, NodeID: id, Key: HydrateOpaque, Value: "div",
+		*r.muts = append(*r.muts, engine.Mutation{
+			Type: engine.MutHydrate, NodeID: id, Key: HydrateOpaque, Value: "div",
 		})
 		return
 	}
-	*r.muts = append(*r.muts, core.Mutation{
-		Type: core.MutCreateElement, NodeID: id, Key: "tag", Value: "div",
+	*r.muts = append(*r.muts, engine.Mutation{
+		Type: engine.MutCreateElement, NodeID: id, Key: "tag", Value: "div",
 	})
-	*r.muts = append(*r.muts, core.Mutation{
-		Type: core.MutSetProperty, NodeID: id, Key: "innerHTML", Value: rn.HTML,
+	*r.muts = append(*r.muts, engine.Mutation{
+		Type: engine.MutSetProperty, NodeID: id, Key: "innerHTML", Value: rn.HTML,
 	})
 }
 
@@ -652,7 +651,7 @@ func (r *DOMRenderer) VisitRaw(id int, rn *core.RawNode) {
 // reRenderScope re-renders a dirty scope (called from Scheduler.Flush). A panic
 // is contained: this scope's partial work is discarded and its DOM keeps its
 // previous state, instead of aborting the whole flush and blanking the page.
-func (r *DOMRenderer) reRenderScope(sn *core.ScopeNode) {
+func (r *DOMRenderer) reRenderScope(sn *engine.ScopeNode) {
 	info := r.scopes[sn]
 	if info == nil {
 		return // removed or adopted since it was marked dirty
@@ -661,7 +660,7 @@ func (r *DOMRenderer) reRenderScope(sn *core.ScopeNode) {
 	baseStack := len(r.parentStack)
 	frameDepth := runtime.SaveFrameStack()
 	mark := r.beginRecoverable()
-	var muts []core.Mutation
+	var muts []engine.Mutation
 	ok := func() (ok bool) {
 		defer func() {
 			if rec := recover(); rec != nil {
@@ -672,7 +671,7 @@ func (r *DOMRenderer) reRenderScope(sn *core.ScopeNode) {
 				if path := r.describeScope(sn); path != "" {
 					fields["component"] = path
 				}
-				core.Log(core.LogRecoverReRender, "panic during scope re-render; subtree kept previous state", core.PanicFields(rec, fields))
+				engine.Log(engine.LogRecoverReRender, "panic during scope re-render; subtree kept previous state", engine.PanicFields(rec, fields))
 			}
 		}()
 		if sn.Patch == nil || !r.patchScope(sn, info, &muts) {
@@ -696,7 +695,7 @@ func (r *DOMRenderer) reRenderScope(sn *core.ScopeNode) {
 // disposed, since this render re-created whatever it still needs.
 // patchScope lets sn.Patch change the mounted content in place, under the
 // scope's current owner, namespace and context, and reports whether it did.
-func (r *DOMRenderer) patchScope(sn *core.ScopeNode, info *scopeInfo, muts *[]core.Mutation) bool {
+func (r *DOMRenderer) patchScope(sn *engine.ScopeNode, info *scopeInfo, muts *[]engine.Mutation) bool {
 	runtime.PushFrame(info.owner)
 	prevNS, prevCtx := r.currentNS, r.Walker.Context()
 	r.currentNS = info.ns
@@ -718,16 +717,16 @@ func (r *DOMRenderer) patchScope(sn *core.ScopeNode, info *scopeInfo, muts *[]co
 // sn.Prev's children in step with what it mounts, removes and moves.
 type scopePatcher struct {
 	r        *DOMRenderer
-	sn       *core.ScopeNode
+	sn       *engine.ScopeNode
 	parentID int
-	muts     *[]core.Mutation
+	muts     *[]engine.Mutation
 }
 
-func (p *scopePatcher) children() *core.FragmentNode {
-	if f, ok := p.sn.Prev.(*core.FragmentNode); ok {
+func (p *scopePatcher) children() *engine.FragmentNode {
+	if f, ok := p.sn.Prev.(*engine.FragmentNode); ok {
 		return f
 	}
-	f := &core.FragmentNode{Children: contentList(p.sn.Prev)}
+	f := &engine.FragmentNode{Children: contentList(p.sn.Prev)}
 	p.sn.Prev = f
 	return f
 }
@@ -746,7 +745,7 @@ func (p *scopePatcher) before(index int) int {
 	return p.sn.Anchor
 }
 
-func (p *scopePatcher) Insert(index int, n core.Node) {
+func (p *scopePatcher) Insert(index int, n engine.Node) {
 	f := p.children()
 	index = max(0, min(index, len(f.Children)))
 	ref := p.before(index)
@@ -784,7 +783,7 @@ func (p *scopePatcher) Move(from, to int) {
 	place(p.parentID, rootIDs(n), p.before(to+1), p.muts)
 }
 
-func (r *DOMRenderer) updateScope(sn *core.ScopeNode, info *scopeInfo, muts *[]core.Mutation) {
+func (r *DOMRenderer) updateScope(sn *engine.ScopeNode, info *scopeInfo, muts *[]engine.Mutation) {
 	owner := runtime.NewOwner(info.ownerParent)
 	runtime.PushFrame(owner)
 	// New content inherits the namespace of where the scope is mounted (a
@@ -799,11 +798,11 @@ func (r *DOMRenderer) updateScope(sn *core.ScopeNode, info *scopeInfo, muts *[]c
 		if rec := recover(); rec != nil {
 			// Components mounted by the failed diff hang off owner; release
 			// them, then let the enclosing recovery handle the rest.
-			hooks.DisposeFrameTree(owner)
+			engine.DisposeFrameTree(owner)
 			panic(rec)
 		}
 	}()
-	newTree := core.FlatTree(r.Walker.ScopeContent(sn))
+	newTree := engine.FlatTree(r.Walker.ScopeContent(sn))
 	r.parentStack = append(r.parentStack, info.parentID)
 	r.Walker.WithProvided(sn, func() {
 		r.diffChildren(info.parentID, contentList(sn.Prev), contentList(newTree), sn.Anchor, muts)
@@ -815,7 +814,7 @@ func (r *DOMRenderer) updateScope(sn *core.ScopeNode, info *scopeInfo, muts *[]c
 	prev := info.owner
 	info.owner = owner
 	if prev != nil {
-		hooks.RunFrameCleanup(prev)
+		engine.RunFrameCleanup(prev)
 	}
 }
 
@@ -824,7 +823,7 @@ func (r *DOMRenderer) updateScope(sn *core.ScopeNode, info *scopeInfo, muts *[]c
 // time). The DOM, anchor, and renderer state move across and the content is
 // diffed against the new render — so components inside survive, instead of
 // the whole scope being torn down and rebuilt.
-func (r *DOMRenderer) adoptScope(old, nw *core.ScopeNode, parentID int, muts *[]core.Mutation) {
+func (r *DOMRenderer) adoptScope(old, nw *engine.ScopeNode, parentID int, muts *[]engine.Mutation) {
 	info := r.scopes[old]
 	delete(r.scopes, old)
 	unsubscribeScope(old)
@@ -858,13 +857,13 @@ type recoveryMark struct {
 // adopted, the frame tree under owner (effects, Watch, …), and the bindings
 // and handlers of every node id it allocated — none of which ever reached the
 // DOM, since the walk's mutations are discarded.
-func (r *DOMRenderer) abandon(m recoveryMark, owner *core.ComponentFrame) {
+func (r *DOMRenderer) abandon(m recoveryMark, owner *engine.ComponentFrame) {
 	for _, sc := range r.recoveryScopes[m.scopes:] {
 		unsubscribeScope(sc)
 		r.Scheduler.CancelDirty(sc)
 		if info := r.scopes[sc]; info != nil {
 			if info.owner != nil {
-				hooks.RunFrameCleanup(info.owner)
+				engine.RunFrameCleanup(info.owner)
 			}
 			delete(r.scopes, sc)
 		}
@@ -872,7 +871,7 @@ func (r *DOMRenderer) abandon(m recoveryMark, owner *core.ComponentFrame) {
 	r.recoveryScopes = r.recoveryScopes[:m.scopes]
 	r.recoveryDepth--
 	if owner != nil {
-		hooks.DisposeFrameTree(owner)
+		engine.DisposeFrameTree(owner)
 	}
 	for id := m.startID; id < r.Walker.NextID(); id++ {
 		r.Bindings.Unbind(id)
@@ -881,14 +880,14 @@ func (r *DOMRenderer) abandon(m recoveryMark, owner *core.ComponentFrame) {
 }
 
 // contentList is a scope's content as a child list.
-func contentList(n core.Node) []core.Node {
+func contentList(n engine.Node) []engine.Node {
 	switch v := n.(type) {
 	case nil:
 		return nil
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		return v.Children
 	default:
-		return []core.Node{n}
+		return []engine.Node{n}
 	}
 }
 
@@ -900,7 +899,7 @@ func contentList(n core.Node) []core.Node {
 // subtree, but the DOM needs only its roots removed — descendants go with
 // them, and the JS runtime forgets the whole removed subtree — plus the
 // content of any portal or head metadata inside n, which lives elsewhere.
-func (r *DOMRenderer) emitRemoveTree(n core.Node, muts *[]core.Mutation) {
+func (r *DOMRenderer) emitRemoveTree(n engine.Node, muts *[]engine.Mutation) {
 	r.disposeReactive(n)
 	for _, id := range runtime.CollectIDs(n) {
 		r.Bindings.Unbind(id)
@@ -915,15 +914,15 @@ func (r *DOMRenderer) emitRemoveTree(n core.Node, muts *[]core.Mutation) {
 		if name := names[id]; name != "" {
 			// Go-side state is already disposed above. The runtime keeps the
 			// DOM node around for its leave animation, with handlers inert.
-			*muts = append(*muts, core.Mutation{Type: core.MutRemoveNodeAfter, NodeID: id, Key: name})
+			*muts = append(*muts, engine.Mutation{Type: engine.MutRemoveNodeAfter, NodeID: id, Key: name})
 			continue
 		}
-		*muts = append(*muts, core.Mutation{Type: core.MutRemoveNode, NodeID: id})
+		*muts = append(*muts, engine.Mutation{Type: engine.MutRemoveNode, NodeID: id})
 	}
 	// Portal and head content lives outside the animated subtree: remove it
 	// with the batch, not after a transition that won't be visible there.
 	for _, id := range detached {
-		*muts = append(*muts, core.Mutation{Type: core.MutRemoveNode, NodeID: id})
+		*muts = append(*muts, engine.Mutation{Type: engine.MutRemoveNode, NodeID: id})
 	}
 }
 
@@ -932,9 +931,9 @@ func (r *DOMRenderer) emitRemoveTree(n core.Node, muts *[]core.Mutation) {
 // finds a Transition on the root element of a Show/Switch row. Looking each
 // removal up in the map keeps closing a For with 10k rows linear instead of
 // walking all 10k rows for every one of its roots.
-func transitionNames(n core.Node, out map[int]string) {
+func transitionNames(n engine.Node, out map[int]string) {
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v == nil {
 			return
 		}
@@ -944,21 +943,21 @@ func transitionNames(n core.Node, out map[int]string) {
 		for _, c := range v.Children {
 			transitionNames(c, out)
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		if v != nil {
 			for _, c := range v.Children {
 				transitionNames(c, out)
 			}
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v != nil {
 			transitionNames(v.Prev, out)
 		}
-	case *core.ScopeNode:
+	case *engine.ScopeNode:
 		if v != nil {
 			transitionNames(v.Prev, out)
 		}
-	case *core.ErrorBoundaryNode:
+	case *engine.ErrorBoundaryNode:
 		if v != nil {
 			transitionNames(v.Prev, out)
 		}
@@ -967,33 +966,33 @@ func transitionNames(n core.Node, out map[int]string) {
 
 // appendDetachedRoots adds the roots of portal and metadata content found
 // anywhere inside n: those nodes are not DOM descendants of n's roots.
-func appendDetachedRoots(n core.Node, out *[]int) {
+func appendDetachedRoots(n engine.Node, out *[]int) {
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v != nil {
 			for _, c := range v.Children {
 				appendDetachedRoots(c, out)
 			}
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		if v != nil {
 			for _, c := range v.Children {
 				appendDetachedRoots(c, out)
 			}
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v != nil {
 			appendDetachedRoots(v.Prev, out)
 		}
-	case *core.ScopeNode:
+	case *engine.ScopeNode:
 		if v != nil {
 			appendDetachedRoots(v.Prev, out)
 		}
-	case *core.ErrorBoundaryNode:
+	case *engine.ErrorBoundaryNode:
 		if v != nil {
 			appendDetachedRoots(v.Prev, out)
 		}
-	case *core.PortalNode:
+	case *engine.PortalNode:
 		if v != nil {
 			for _, c := range v.Children {
 				appendRoots(c, out)
@@ -1003,7 +1002,7 @@ func appendDetachedRoots(n core.Node, out *[]int) {
 				*out = append(*out, v.Anchor)
 			}
 		}
-	case *core.MetadataNode:
+	case *engine.MetadataNode:
 		if v != nil {
 			for _, c := range v.Children {
 				appendRoots(c, out)
@@ -1018,49 +1017,49 @@ func appendDetachedRoots(n core.Node, out *[]int) {
 // registered on it) and each scope's dep-subscriptions and render owner. It
 // walks the node tree so every frame is disposed exactly once
 // (RunFrameCleanup does not recurse into child frames).
-func (r *DOMRenderer) disposeReactive(n core.Node) {
+func (r *DOMRenderer) disposeReactive(n engine.Node) {
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		for _, c := range v.Children {
 			r.disposeReactive(c)
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		for _, c := range v.Children {
 			r.disposeReactive(c)
 		}
-	case *core.MetadataNode:
+	case *engine.MetadataNode:
 		for _, c := range v.Children {
 			r.disposeReactive(c)
 		}
-	case *core.PortalNode:
+	case *engine.PortalNode:
 		for _, c := range v.Children {
 			r.disposeReactive(c)
 		}
-	case *core.ErrorBoundaryNode:
+	case *engine.ErrorBoundaryNode:
 		if v.Prev != nil {
 			r.disposeReactive(v.Prev)
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v.Prev != nil {
 			r.disposeReactive(v.Prev)
 		}
 		if v.Frame != nil {
-			hooks.RunFrameCleanup(v.Frame)
+			engine.RunFrameCleanup(v.Frame)
 		}
-	case *core.ScopeNode:
+	case *engine.ScopeNode:
 		unsubscribeScope(v)
 		// Drop any pending re-render: this scope's subtree is being removed.
 		r.Scheduler.CancelDirty(v)
 		if info := r.scopes[v]; info != nil {
 			if info.owner != nil {
-				hooks.RunFrameCleanup(info.owner)
+				engine.RunFrameCleanup(info.owner)
 			}
 			delete(r.scopes, v)
 		}
 		if v.Prev != nil {
 			r.disposeReactive(v.Prev)
 		}
-	case *core.RawNode:
+	case *engine.RawNode:
 		// Leaf node — nothing to dispose.
 	}
 }
@@ -1073,41 +1072,41 @@ func (r *DOMRenderer) disposeReactive(n core.Node) {
 // an element/text/raw node itself; a fragment's, component's, or boundary's
 // content; a scope's content followed by its anchor. Portals and metadata
 // contribute nothing — their content lives in another container.
-func rootIDs(n core.Node) []int {
+func rootIDs(n engine.Node) []int {
 	var out []int
 	appendRoots(n, &out)
 	return out
 }
 
-func appendRoots(n core.Node, out *[]int) {
+func appendRoots(n engine.Node, out *[]int) {
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v != nil && v.ID != 0 {
 			*out = append(*out, v.ID)
 		}
-	case *core.TextNode:
+	case *engine.TextNode:
 		if v != nil && v.ID != 0 {
 			*out = append(*out, v.ID)
 		}
-	case *core.RawNode:
+	case *engine.RawNode:
 		if v != nil && v.ID != 0 {
 			*out = append(*out, v.ID)
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		if v != nil {
 			for _, c := range v.Children {
 				appendRoots(c, out)
 			}
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v != nil {
 			appendRoots(v.Prev, out)
 		}
-	case *core.ErrorBoundaryNode:
+	case *engine.ErrorBoundaryNode:
 		if v != nil {
 			appendRoots(v.Prev, out)
 		}
-	case *core.ScopeNode:
+	case *engine.ScopeNode:
 		if v != nil {
 			appendRoots(v.Prev, out)
 			if v.Anchor != 0 {
@@ -1118,21 +1117,21 @@ func appendRoots(n core.Node, out *[]int) {
 }
 
 // firstRoot is rootIDs(n)[0] without allocating (0 when n has no roots).
-func firstRoot(n core.Node) int {
+func firstRoot(n engine.Node) int {
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v != nil {
 			return v.ID
 		}
-	case *core.TextNode:
+	case *engine.TextNode:
 		if v != nil {
 			return v.ID
 		}
-	case *core.RawNode:
+	case *engine.RawNode:
 		if v != nil {
 			return v.ID
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		if v != nil {
 			for _, c := range v.Children {
 				if id := firstRoot(c); id != 0 {
@@ -1140,15 +1139,15 @@ func firstRoot(n core.Node) int {
 				}
 			}
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v != nil {
 			return firstRoot(v.Prev)
 		}
-	case *core.ErrorBoundaryNode:
+	case *engine.ErrorBoundaryNode:
 		if v != nil {
 			return firstRoot(v.Prev)
 		}
-	case *core.ScopeNode:
+	case *engine.ScopeNode:
 		if v != nil {
 			if id := firstRoot(v.Prev); id != 0 {
 				return id
@@ -1169,9 +1168,9 @@ func warnPreservedPlainComponent(name string) {
 		return
 	}
 	warnedPreserved[name] = true
-	core.Log(core.LogWarn, "component kept across a parent re-render: plain values it was called with are from its first render", map[string]any{
+	engine.Log(engine.LogWarn, "component kept across a parent re-render: plain values it was called with are from its first render", map[string]any{
 		"component": name,
-		"fix":       "pass signals, use core.ComponentWithProps, or key it (core.SetKey) to remount on change",
+		"fix":       "pass signals, use engine.ComponentWithProps, or key it (engine.SetKey) to remount on change",
 	})
 }
 
@@ -1183,7 +1182,7 @@ func warnUncomparableKey(k any) {
 		return
 	}
 	warnedKeyTypes[t] = true
-	core.Log(core.LogWarn, "uncomparable key; row matched positionally instead", map[string]any{
+	engine.Log(engine.LogWarn, "uncomparable key; row matched positionally instead", map[string]any{
 		"keyType": t,
 	})
 }
@@ -1191,7 +1190,7 @@ func warnUncomparableKey(k any) {
 // panicStack is the panicking goroutine's stack in dev mode, for the dev
 // overlay (#148); "" otherwise. Call it from the deferred recover.
 func panicStack() string {
-	if !core.DevChecks() {
+	if !engine.DevChecks() {
 		return ""
 	}
 	buf := make([]byte, 16<<10)

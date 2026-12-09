@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/jsonlite"
 )
 
@@ -82,7 +82,7 @@ type BatchEncoder struct {
 // mutation whose value can't be encoded (a NaN or ±Inf float, or a value
 // json.Marshal rejects) is left out and returned in dropped, as EncodeBatch
 // does.
-func (e *BatchEncoder) Encode(muts []core.Mutation) (data []byte, dropped []core.Mutation) {
+func (e *BatchEncoder) Encode(muts []engine.Mutation) (data []byte, dropped []engine.Mutation) {
 	if need := 16*len(muts) + 64; cap(e.buf) < need {
 		e.buf = make([]byte, 0, need)
 	}
@@ -111,7 +111,7 @@ func (e *BatchEncoder) Encode(muts []core.Mutation) (data []byte, dropped []core
 
 // appendBatchMutation appends m to the op and string sections. It reports
 // false when m can't be encoded; the caller truncates what was appended.
-func appendBatchMutation(ops, strs []byte, m core.Mutation) ([]byte, []byte, bool) {
+func appendBatchMutation(ops, strs []byte, m engine.Mutation) ([]byte, []byte, bool) {
 	ops = append(ops, byte(m.Type), 0) // MutationType is a byte
 	at := len(ops) - 1
 	var flags byte
@@ -120,7 +120,7 @@ func appendBatchMutation(ops, strs []byte, m core.Mutation) ([]byte, []byte, boo
 		flags |= batchKey
 		ops, strs = appendBatchString(ops, strs, m.Key)
 	}
-	if m.Kind != core.ValAny {
+	if m.Kind != engine.ValAny {
 		var kind byte
 		var ok bool
 		if ops, strs, kind, ok = appendBatchTyped(ops, strs, &m); !ok {
@@ -154,26 +154,26 @@ func appendBatchMutation(ops, strs []byte, m core.Mutation) ([]byte, []byte, boo
 // appendBatchTyped encodes a typed value (#136) as appendBatchValue encodes
 // the same value boxed, without allocating: a number or bool as text is
 // formatted straight into the string section.
-func appendBatchTyped(ops, strs []byte, m *core.Mutation) ([]byte, []byte, byte, bool) {
+func appendBatchTyped(ops, strs []byte, m *engine.Mutation) ([]byte, []byte, byte, bool) {
 	switch m.Kind {
-	case core.ValString:
+	case engine.ValString:
 		ops, strs = appendBatchString(ops, strs, m.Str)
 		return ops, strs, valueString, true
-	case core.ValFloatText, core.ValIntText, core.ValBoolText:
+	case engine.ValFloatText, engine.ValIntText, engine.ValBoolText:
 		// ASCII, so its length in bytes is its length in UTF-16 units.
 		n := len(strs)
 		strs = m.AppendText(strs)
 		return binary.AppendUvarint(ops, uint64(len(strs)-n)), strs, valueString, true
-	case core.ValFloat:
+	case engine.ValFloat:
 		f := m.Float()
 		if math.IsInf(f, 0) || math.IsNaN(f) {
 			return ops, strs, 0, false
 		}
 		return appendBatchFloat(ops, f), strs, valueFloat, true
-	case core.ValInt:
+	case engine.ValInt:
 		ops, kind := appendBatchInt(ops, int64(m.Int()))
 		return ops, strs, kind, true
-	case core.ValBool:
+	case engine.ValBool:
 		if m.Bool() {
 			return ops, strs, valueTrue, true
 		}
@@ -227,7 +227,7 @@ func appendBatchValue(ops, strs []byte, v any) ([]byte, []byte, byte, bool) {
 		return appendBatchFloat(ops, f), strs, valueFloat, true
 	}
 	// Arrays, objects and other Go types: JSON text, written by jsonlite
-	// (encoding/json only through core.UseJSON, #126).
+	// (encoding/json only through engine.UseJSON, #126).
 	data, ok := jsonlite.Append(nil, v)
 	if !ok {
 		return ops, strs, 0, false

@@ -43,10 +43,10 @@ child and coalescing redundant property/attribute writes into the final value.
 
 There are two distinct concepts:
 
-1. **`ComponentNode`** — a node in the tree (`core/node.go`) that wraps a
+1. **`ComponentNode`** — a node in the tree (`internal/engine/node.go`) that wraps a
    component's setup function. It is the unit of mount/unmount identity.
 2. **`ComponentFrame`** — the **ownership/disposal scope** for one mounted
-   component (`core/component_tree.go`). Everything created during setup that
+   component (`internal/engine/node.go`). Everything created during setup that
    needs cleanup (effects, `Computed`/`Watch` subscriptions) is registered on
    the frame; unmounting the component disposes the frame.
 

@@ -1,400 +1,98 @@
 package core
 
-import "strconv"
+import "github.com/yogisalomo/goowee/internal/engine"
 
-type Node interface {
-	nodeMarker()
-	String() string
-	Apply(el *ElementNode)
+// Node is a piece of UI: an element, text, a fragment, a component, a control
+// flow node such as h.Show or h.For. Build nodes with the h package and the
+// functions here, and pass them around as Node. Nodes are opaque: only goowee
+// creates and reads them.
+//
+// A Node can also stand where an Item goes, as a child of an element.
+type Node = engine.Node
+
+// Item is what an element constructor takes: an attribute, a property,
+// a binding, an event handler, a key or a child node. The h package makes
+// them.
+type Item = engine.Item
+
+// Component is a stateful piece of UI. render runs once, when the component
+// mounts; the hooks it calls (hooks.UseState, hooks.UseEffect, …) belong to
+// this instance and live until it unmounts. name identifies the component in
+// dev tools and, with a key (SetKey), tells instances apart when a parent
+// renders again.
+//
+//	func Counter() core.Node {
+//	    return core.Component("Counter", func() core.Node {
+//	        count, setCount := hooks.UseState(0)
+//	        return h.Button(h.OnClick(func() { setCount(count.Get() + 1) }), h.TextS(count))
+//	    })
+//	}
+func Component(name string, render func() Node) Node { return engine.Component(name, render) }
+
+// ComponentWithProps is a component whose parent can hand it new inputs.
+// render runs once, at mount, and receives the props as a signal. When a later
+// render of the parent produces the same component (same name and key) with
+// different props, the mounted instance is kept (its state and effects
+// survive) and the props signal is set to the new value, so everything bound
+// to it or derived from it updates:
+//
+//	func UserCard(u User) core.Node {
+//	    return core.ComponentWithProps("UserCard", u, func(p *core.Signal[User]) core.Node {
+//	        expanded, setExpanded := hooks.UseState(false) // survives prop changes
+//	        name := core.Derive(p, func(u User) string { return u.Name })
+//	        return h.Div(h.TextS(name), …)
+//	    })
+//	}
+//
+// A plain Component keeps whatever values it was called with at mount; use
+// this when those values can change, or give the component a key to remount
+// it. Props are compared like signal values: == for comparable types, and
+// always "changed" for slices, maps and funcs (pass a comparable struct to
+// avoid needless updates).
+func ComponentWithProps[P any](name string, props P, render func(props *Signal[P]) Node) Node {
+	return engine.ComponentWithProps(name, props, render)
 }
 
-type ElementNode struct {
-	ID       int
-	Tag      string
-	Key      any
-	Ref      *Ref
-	Attrs    []Attr
-	Props    []Prop
-	Binds    []Bind
-	Handlers []Handler
-	Children []Node
-	// Dynamic marks a subtree as non-deterministic (its server and client
-	// output may differ — dates, locale, random). During hydration the nodes
-	// are still claimed, but their attributes/properties/text are re-applied
-	// so the client value wins. See h.Dynamic and ADR-016.
-	Dynamic bool
-	// Namespace is the XML namespace URI for this element (e.g. SVG). Empty for
-	// ordinary HTML. Descendants inherit it, so only the subtree root (e.g. the
-	// <svg>) needs it set. The DOM backend creates namespaced elements with
-	// createElementNS. See h.Svg.
-	Namespace string
-	// Transition names the enter/leave animation applied when this element is
-	// inserted or removed by a reactive control flow node (Show/Switch/For).
-	// The runtime adds "<name>-enter" on insert and "<name>-leave" before
-	// removing the element. See h.Transition.
-	Transition string
-}
-
-// SVGNamespace is the XML namespace URI for SVG elements.
-const SVGNamespace = "http://www.w3.org/2000/svg"
-
-func (e *ElementNode) nodeMarker() {}
-func (e *ElementNode) String() string {
-	return "Element(" + e.Tag + ")"
-}
-
-type Attr struct {
-	Name  string
-	Value string
-}
-
-type Prop struct {
-	Name  string
-	Value any
-}
-
-type BindTarget int
-
-const (
-	BindToProp BindTarget = iota
-	BindToAttr
-	BindToClass       // a bool signal toggles one class, leaving others alone
-	BindToStyle       // set one CSS property, leaving the others alone
-	BindToSelectMulti // keep a <select multiple>'s selected options in sync
-	BindToAttrText    // like BindToAttr, but false bools write "false" (old BindAttr behavior)
-)
-
-type Bind struct {
-	Target BindTarget
-	Name   string
-	Signal SignalAccessor
-	// Unit is appended to numeric style values by the DOM renderer ("px" for
-	// StylePx). It is unused by the other targets.
-	Unit string
-}
-
-type Handler struct {
-	Event   string
-	Fn      func(EventData)
-	Options HandlerOptions
-}
-
-type HandlerOptions struct {
-	PreventDefault  bool
-	StopPropagation bool
-	SelectOnFocus   bool // select all text when the element receives focus
-	// PreventWhen cancels the event's default action when it matches, decided
-	// by the browser runtime before Go runs (h.PreventDefaultWhen, #158).
-	PreventWhen EventFilter
-}
-
-type Item interface {
-	Apply(el *ElementNode)
-}
-
-func (e *ElementNode) Apply(parent *ElementNode) {
-	if e == nil {
-		return
-	}
-	parent.Children = append(parent.Children, e)
-}
-
-func (t *TextNode) Apply(parent *ElementNode) {
-	if t == nil {
-		return
-	}
-	parent.Children = append(parent.Children, t)
-}
-
-func (f *FragmentNode) Apply(parent *ElementNode) {
-	if f == nil {
-		return
-	}
-	parent.Children = append(parent.Children, f)
-}
-
-func (c *ComponentNode) Apply(parent *ElementNode) {
-	if c == nil {
-		return
-	}
-	parent.Children = append(parent.Children, c)
-}
-
-func (s *ScopeNode) Apply(parent *ElementNode) {
-	if s == nil {
-		return
-	}
-	parent.Children = append(parent.Children, s)
-}
-
-type TextNode struct {
-	ID    int
-	Value any
-}
-
-func (t *TextNode) nodeMarker() {}
-func (t *TextNode) String() string {
-	return "Text(" + FormatValue(t.Value) + ")"
-}
-
-type FragmentNode struct {
-	Children []Node
-}
-
-func (f *FragmentNode) nodeMarker() {}
-func (f *FragmentNode) String() string {
-	return "Fragment(" + strconv.Itoa(len(f.Children)) + " children)"
-}
-
-// PortalNode renders its children into a different container in the DOM — a
-// modal or tooltip that lives outside the current subtree. Target is a CSS
-// selector resolved at apply time. Portals are client-side: they are not
-// server-rendered, and their content is created fresh (not hydrated). On a
-// re-render the children are reconciled in place, like any child list, so
-// components and DOM state inside a portal survive; a changed Target rebuilds
-// the content in the new container. See ADR-017.
-type PortalNode struct {
-	Target   string
-	Children []Node
-	// Anchor is the id of the portal's end marker — an empty comment the
-	// renderer keeps right after the portal's content in the target, so
-	// re-rendered content lands in place even when several portals share a
-	// container.
-	Anchor int
-}
-
-func (p *PortalNode) nodeMarker() {}
-func (p *PortalNode) String() string {
-	return "Portal(" + p.Target + ")"
-}
-func (p *PortalNode) Apply(el *ElementNode) {
-	if p == nil {
-		return
-	}
-	el.Children = append(el.Children, p)
-}
-
-// ErrorBoundaryNode renders Child, but if rendering Child panics it renders
-// Fallback(err) instead — so a failure in one subtree shows a message rather
-// than blanking the page. See h.ErrorBoundary / ADR-018. Update-time panics in
-// the subtree are contained (the subtree keeps its previous state) but do not
-// switch to the fallback; fallback is for render-time failures.
-type ErrorBoundaryNode struct {
-	Fallback func(err any) Node
-	Child    Node
-	Prev     Node // what is currently rendered (Child's tree, or the fallback)
-}
-
-func (e *ErrorBoundaryNode) nodeMarker()    {}
-func (e *ErrorBoundaryNode) String() string { return "ErrorBoundary" }
-func (e *ErrorBoundaryNode) Apply(parent *ElementNode) {
-	if e == nil {
-		return
-	}
-	parent.Children = append(parent.Children, e)
-}
-
-// MetadataNode collects children that should be injected into the document
-// <head> (title, meta, link, script, etc.). It renders nothing in the body:
-// SSR collects its children into a separate head HTML buffer; the DOM
-// renderer injects them into document.head via mutations. Use h.Metadata.
-type MetadataNode struct {
-	Children []Node
-}
-
-func (m *MetadataNode) nodeMarker() {}
-func (m *MetadataNode) String() string {
-	return "Metadata(" + strconv.Itoa(len(m.Children)) + " items)"
-}
-func (m *MetadataNode) Apply(parent *ElementNode) {
-	if m == nil {
-		return
-	}
-	parent.Children = append(parent.Children, m)
-}
-
-// ComponentFrame tracks a component's hook state, lifcycle disposers, and
-// position in the component tree. Created by PushComponent / destroyed by
-// PopComponent, which live in internal/runtime.
-type ComponentFrame struct {
-	Path        string
-	Parent      *ComponentFrame
-	Children    []*ComponentFrame
-	RootNodeIDs []int
-	Hooks       []any
-	Disposers   []func()
-}
-
-type ComponentNode struct {
-	Name   string
-	Key    any // identity with Name: a different key remounts; nil = unkeyed
-	Render func() Node
-	Prev   Node
-	Frame  *ComponentFrame
-
-	// Set by ComponentWithProps: the props this node was built with, and (once
-	// mounted) how to deliver new props to the mounted instance.
-	props    any
-	hasProps bool
-	setProps func(any)
-}
-
-// HasProps reports whether the component was built with ComponentWithProps,
-// i.e. whether a mounted instance can receive new props without remounting.
-func (c *ComponentNode) HasProps() bool { return c != nil && c.hasProps }
-
-// Adopt is used by renderers when a re-render of the parent produces c in the
-// position of the mounted prev (same name and key): c takes over prev's frame
-// and rendered tree, so setup does not run again. For a ComponentWithProps,
-// c's props are delivered to the mounted instance through its props signal.
-func (c *ComponentNode) Adopt(prev *ComponentNode) {
-	c.Frame, c.Prev = prev.Frame, prev.Prev
-	c.setProps = prev.setProps
-	if c.hasProps && c.setProps != nil {
-		c.setProps(c.props)
-	}
-}
-
-// SetKey sets the reconciliation key on a node that carries one (elements and
-// components) and returns n, so a keyed node can be built inline:
+// SetKey sets the reconciliation key on an element or a component and returns
+// it, so a keyed node can be built inline:
 //
 //	return core.SetKey(Card(m), m.ID) // remounts when m.ID changes
 //
-// Other node types have no key and are returned unchanged. List helpers (For,
-// VirtualList) use it so keyed matching preserves identity across reorders
-// regardless of whether rows are elements or components.
-func SetKey(n Node, key any) Node {
-	switch v := n.(type) {
-	case *ElementNode:
-		if v != nil {
-			v.Key = key
-		}
-	case *ComponentNode:
-		if v != nil {
-			v.Key = key
-		}
-	}
-	return n
-}
+// Other nodes have no key and are returned unchanged. h.For and h.VirtualList
+// use it, so keyed rows keep their identity across reorders.
+func SetKey(n Node, key any) Node { return engine.SetKey(n, key) }
 
-func (c *ComponentNode) nodeMarker() {}
-func (c *ComponentNode) String() string {
-	return "Component(" + c.Name + ")"
-}
+// Context is a typed value that a subtree provides to everything below it, for
+// dependencies that would otherwise be threaded through every component layer
+// or kept in a package-level signal: the session, an API client, the theme,
+// the locale.
+//
+//	var Session = core.NewContext(Session{Anonymous: true})
+//
+//	// near the root, per request on the server:
+//	Session.Provide(core.NewSignal(current), App())
+//
+//	// anywhere below:
+//	func Greeting() core.Node {
+//	    return Session.Use(func(s *core.Signal[Session]) core.Node {
+//	        return P(Textf("Hello, %s", core.Derive(s, func(s Session) string { return s.Name })))
+//	    })
+//	}
+//
+// Methods:
+//   - Provide(value, children...) renders children with value as the
+//     context's value for every consumer below them, until a nearer Provide of
+//     the same context shadows it. Keep providing the same signal and change
+//     its value to update consumers.
+//   - Use(render) renders render with the signal the nearest Provide supplies,
+//     or the default given to NewContext when there is none. The default is a
+//     shared signal: read it, don't Set it.
+//
+// The value is a signal, so consumers bind it and update when it changes.
+// Lookup happens in the renderer's walk, so concurrent server renders never
+// see each other's values.
+type Context[T any] = engine.Context[T]
 
-func Component(name string, render func() Node) *ComponentNode {
-	return &ComponentNode{Name: name, Render: render}
-}
-
-type ScopeNode struct {
-	Render func() Node
-	Deps   []SignalAccessor
-	Prev   Node
-	Unsubs []func()
-	// Anchor is the id of the scope's end marker — an empty comment node the
-	// renderer keeps right after the scope's content, so re-rendered content
-	// (even several roots, or none) is always inserted in the right place.
-	Anchor int
-	// Provides makes the scope a context provider (Context.Provide): its
-	// content renders with Provides.Value in scope for Provides.Key.
-	Provides *ContextValue
-	// Consumes makes the scope a context consumer (Context.Use): its content
-	// is Consumes.Render of the nearest provided value, in place of Render.
-	Consumes *ContextUse
-	// Patch, if set, is tried first when a dependency changes: it changes the
-	// mounted content through p (mount one child, remove one, move one) and
-	// returns true, or returns false, without touching p, to have the scope
-	// rendered again as usual. h.ForList uses it (#140).
-	Patch func(p ScopePatcher) bool
-}
-
-// ScopePatcher changes a mounted scope's content in place (ScopeNode.Patch).
-// Indexes are positions among the content's children.
-type ScopePatcher interface {
-	Len() int
-	Insert(index int, n Node) // mount n at index
-	Remove(index int)         // unmount the child at index
-	Move(from, to int)        // move the child at from so it ends up at to
-}
-
-func (s *ScopeNode) nodeMarker() {}
-func (s *ScopeNode) String() string {
-	return "Scope(" + strconv.Itoa(len(s.Deps)) + " deps)"
-}
-
-var VoidElements = map[string]bool{
-	"br": true, "hr": true, "img": true, "input": true, "source": true,
-	"track": true, "wbr": true, "area": true, "col": true, "embed": true,
-	// Head void elements — rendered by h.Metadata; must self-close, not emit
-	// a stray </meta>/</link>/</base>.
-	"meta": true, "link": true, "base": true, "param": true,
-}
-
-// FlatTree collapses the fragments among n's children (recursively, for
-// fragments nested in fragments) into n's own child list, so the renderer never
-// has to place a fragment (which has no single DOM node). It is shallow: an
-// element child is flattened when the renderer reaches it, so re-flattening a
-// reused subtree (a cached list row) costs nothing. ComponentNode and ScopeNode
-// pass through untouched: they are reconciled lazily by the renderer.
-func FlatTree(n Node) Node {
-	switch v := n.(type) {
-	case *ElementNode:
-		v.Children = flattenChildren(v.Children)
-		return v
-	case *FragmentNode:
-		v.Children = flattenChildren(v.Children)
-		return v
-	case *PortalNode:
-		v.Children = flattenChildren(v.Children)
-		return v
-	default:
-		return n
-	}
-}
-
-func flattenChildren(children []Node) []Node {
-	flatAlready := true
-	for _, c := range children {
-		if _, frag := c.(*FragmentNode); frag || c == nil {
-			flatAlready = false
-			break
-		}
-	}
-	if flatAlready {
-		return children // the common case: no allocation
-	}
-	flat := make([]Node, 0, len(children))
-	for _, child := range children {
-		switch c := child.(type) {
-		case nil:
-		case *FragmentNode:
-			if c != nil {
-				flat = append(flat, flattenChildren(c.Children)...)
-			}
-		default:
-			flat = append(flat, child)
-		}
-	}
-	return flat
-}
-
-// RawNode holds a pre-rendered HTML string that is inserted verbatim into the
-// DOM. It does not participate in child reconciliation — the entire content is
-// replaced when the HTML changes. Use for markdown output, CMS content, or any
-// HTML that doesn't need reactive updates.
-type RawNode struct {
-	HTML string
-	ID   int
-}
-
-func (r *RawNode) nodeMarker() {}
-func (r *RawNode) String() string {
-	return "Raw(" + strconv.Itoa(len(r.HTML)) + " bytes)"
-}
-
-func (r *RawNode) Apply(parent *ElementNode) {
-	if r == nil {
-		return
-	}
-	parent.Children = append(parent.Children, r)
-}
+// NewContext creates a context whose consumers get def when no provider is
+// above them.
+func NewContext[T any](def T) *Context[T] { return engine.NewContext(def) }

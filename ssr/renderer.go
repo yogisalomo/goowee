@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/runtime"
 	"github.com/yogisalomo/goowee/internal/walker"
 )
@@ -34,7 +36,7 @@ func (r *Renderer) Render(n core.Node) (body, head string) {
 
 // renderWith renders n with provided in scope for the whole tree, without a
 // provider node, so node ids match a client that renders n alone.
-func (r *Renderer) renderWith(n core.Node, provided *core.ContextValue) (body, head string) {
+func (r *Renderer) renderWith(n core.Node, provided *engine.ContextValue) (body, head string) {
 	runtime.ServerRender(func() {
 		r.Reset()
 		if provided != nil {
@@ -128,7 +130,7 @@ func (v *ssrVisitor) writeProp(name string, value any) {
 	}
 }
 
-func (v *ssrVisitor) VisitElement(id int, el *core.ElementNode, walkChild func(core.Node) int) {
+func (v *ssrVisitor) VisitElement(id int, el *engine.ElementNode, walkChild func(core.Node) int) {
 	if el == nil {
 		return
 	}
@@ -189,7 +191,7 @@ func (v *ssrVisitor) VisitElement(id int, el *core.ElementNode, walkChild func(c
 
 	v.buf.WriteString(">")
 
-	if core.VoidElements[el.Tag] {
+	if engine.VoidElements[el.Tag] {
 		return
 	}
 	switch el.Tag {
@@ -230,7 +232,7 @@ type ssrAttr struct {
 // elementAttrs collects attributes and properties in source order, merging
 // class and style tokens so static values, ClassIf and StyleProp produce one
 // attribute each. The first class/style slot keeps its original position.
-func (v *ssrVisitor) elementAttrs(id int, el *core.ElementNode) (writes []ssrAttr, classes, styles []string) {
+func (v *ssrVisitor) elementAttrs(id int, el *engine.ElementNode) (writes []ssrAttr, classes, styles []string) {
 	hasClass, hasStyle := false, false
 	add := func(name, value string) {
 		switch name {
@@ -276,24 +278,24 @@ func (v *ssrVisitor) elementAttrs(id int, el *core.ElementNode) (writes []ssrAtt
 	}
 	for _, b := range el.Binds {
 		switch b.Target {
-		case core.BindToAttr, core.BindToAttrText:
+		case engine.BindToAttr, engine.BindToAttrText:
 			value := b.Signal.Value()
 			if on, ok := value.(bool); ok {
 				if on {
 					add(b.Name, "true")
-				} else if b.Target == core.BindToAttrText {
+				} else if b.Target == engine.BindToAttrText {
 					add(b.Name, "false") // old BindAttr behavior: ARIA state needs the text
 				} // AttrS: false removes the attribute — write nothing
 			} else {
 				add(b.Name, fmt.Sprint(value))
 			}
-		case core.BindToClass:
+		case engine.BindToClass:
 			if on, _ := b.Signal.Value().(bool); on {
 				add("class", b.Name)
 			}
-		case core.BindToStyle:
+		case engine.BindToStyle:
 			add("style", b.Name+":"+runtime.StyleText(b.Signal.Value(), b.Unit))
-		case core.BindToSelectMulti:
+		case engine.BindToSelectMulti:
 			values, _ := b.Signal.Value().([]string)
 			v.selected[id] = values
 		default:
@@ -315,7 +317,7 @@ func (v *ssrVisitor) elementAttrs(id int, el *core.ElementNode) (writes []ssrAtt
 	return writes, classes, styles
 }
 
-func optionValue(el *core.ElementNode) (string, bool) {
+func optionValue(el *engine.ElementNode) (string, bool) {
 	for _, p := range el.Props {
 		if p.Name == "value" {
 			return fmt.Sprint(p.Value), true
@@ -338,9 +340,9 @@ func contains(values []string, want string) bool {
 	return false
 }
 
-func textContentOf(el *core.ElementNode) (string, bool) {
+func textContentOf(el *engine.ElementNode) (string, bool) {
 	for _, b := range el.Binds {
-		if b.Target == core.BindToProp && b.Name == "textContent" {
+		if b.Target == engine.BindToProp && b.Name == "textContent" {
 			return runtime.TextValue(b.Signal.Value()), true
 		}
 	}
@@ -360,7 +362,7 @@ func (v *ssrVisitor) silentWalk(walkChild func(core.Node) int, child core.Node) 
 	v.silent = old
 }
 
-func (v *ssrVisitor) VisitText(id int, tn *core.TextNode) {
+func (v *ssrVisitor) VisitText(id int, tn *engine.TextNode) {
 	if tn == nil || v.silent {
 		return
 	}
@@ -387,7 +389,7 @@ func (v *ssrVisitor) VisitText(id int, tn *core.TextNode) {
 	v.lastText = true
 }
 
-func (v *ssrVisitor) VisitFragment(fn *core.FragmentNode, walkChild func(core.Node) int) {
+func (v *ssrVisitor) VisitFragment(fn *engine.FragmentNode, walkChild func(core.Node) int) {
 	if fn == nil {
 		return
 	}
@@ -396,7 +398,7 @@ func (v *ssrVisitor) VisitFragment(fn *core.FragmentNode, walkChild func(core.No
 	}
 }
 
-func (v *ssrVisitor) VisitPortal(pn *core.PortalNode, walkChild func(core.Node) int) {
+func (v *ssrVisitor) VisitPortal(pn *engine.PortalNode, walkChild func(core.Node) int) {
 	if pn == nil {
 		return
 	}
@@ -410,7 +412,7 @@ func (v *ssrVisitor) VisitPortal(pn *core.PortalNode, walkChild func(core.Node) 
 	v.silent = oldSilent
 }
 
-func (v *ssrVisitor) VisitMetadata(mn *core.MetadataNode, walkChild func(core.Node) int) {
+func (v *ssrVisitor) VisitMetadata(mn *engine.MetadataNode, walkChild func(core.Node) int) {
 	if mn == nil {
 		return
 	}
@@ -432,31 +434,31 @@ func (v *ssrVisitor) VisitMetadata(mn *core.MetadataNode, walkChild func(core.No
 func (v *ssrVisitor) renderHeadChildren(children []core.Node) {
 	for _, child := range children {
 		switch n := child.(type) {
-		case *core.ElementNode:
+		case *engine.ElementNode:
 			v.renderHeadElement(n)
-		case *core.TextNode:
+		case *engine.TextNode:
 			v.buf.WriteString(escapeHTML(runtime.TextValue(textOf(n))))
-		case *core.FragmentNode:
+		case *engine.FragmentNode:
 			// Flatten: metadata inside fragments (e.g. conditional groups).
 			v.renderHeadChildren(n.Children)
 		}
 	}
 }
 
-func textOf(n *core.TextNode) any {
+func textOf(n *engine.TextNode) any {
 	if s, ok := n.Value.(core.SignalAccessor); ok {
 		return s.Value()
 	}
 	return n.Value
 }
 
-func (v *ssrVisitor) renderHeadElement(el *core.ElementNode) {
+func (v *ssrVisitor) renderHeadElement(el *engine.ElementNode) {
 	v.buf.WriteString("<")
 	v.buf.WriteString(el.Tag)
 	for _, a := range el.Attrs {
 		v.writeAttr(a.Name, a.Value)
 	}
-	if core.VoidElements[el.Tag] {
+	if engine.VoidElements[el.Tag] {
 		v.buf.WriteString(">")
 		return
 	}
@@ -467,7 +469,7 @@ func (v *ssrVisitor) renderHeadElement(el *core.ElementNode) {
 	v.buf.WriteString(">")
 }
 
-func (v *ssrVisitor) VisitErrorBoundary(ebn *core.ErrorBoundaryNode, walkInner func() int) int {
+func (v *ssrVisitor) VisitErrorBoundary(ebn *engine.ErrorBoundaryNode, walkInner func() int) int {
 	if ebn == nil {
 		return 0
 	}
@@ -477,15 +479,15 @@ func (v *ssrVisitor) VisitErrorBoundary(ebn *core.ErrorBoundaryNode, walkInner f
 	return walkInner()
 }
 
-func (v *ssrVisitor) VisitComponentEnter(cn *core.ComponentNode) {}
+func (v *ssrVisitor) VisitComponentEnter(cn *engine.ComponentNode) {}
 
-func (v *ssrVisitor) VisitComponentLeave(cn *core.ComponentNode, innerID int) {}
+func (v *ssrVisitor) VisitComponentLeave(cn *engine.ComponentNode, innerID int) {}
 
-func (v *ssrVisitor) VisitScopeEnter(sn *core.ScopeNode) {}
+func (v *ssrVisitor) VisitScopeEnter(sn *engine.ScopeNode) {}
 
 // VisitScopeLeave writes the scope's end anchor as a <!--/--> comment; the
 // client claims it on hydration and inserts re-rendered content before it.
-func (v *ssrVisitor) VisitScopeLeave(sn *core.ScopeNode, innerID int) int {
+func (v *ssrVisitor) VisitScopeLeave(sn *engine.ScopeNode, innerID int) int {
 	if !v.silent {
 		v.buf.WriteString(scopeEnd)
 		v.lastText = false
@@ -493,7 +495,7 @@ func (v *ssrVisitor) VisitScopeLeave(sn *core.ScopeNode, innerID int) int {
 	return innerID
 }
 
-func (v *ssrVisitor) VisitRaw(id int, rn *core.RawNode) {
+func (v *ssrVisitor) VisitRaw(id int, rn *engine.RawNode) {
 	if rn == nil || v.silent {
 		return
 	}

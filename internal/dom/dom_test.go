@@ -4,31 +4,31 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/h"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // renderFx and flushFx mirror the bridge's frame: render/flush, then run the
 // effects that frame queued (they wait for the DOM to be applied).
-func renderFx(r *DOMRenderer, n core.Node) ([]core.Mutation, int) {
+func renderFx(r *DOMRenderer, n engine.Node) ([]engine.Mutation, int) {
 	muts, id := r.Render(n)
 	r.Scheduler.RunEffects()
 	return muts, id
 }
 
-func flushFx(r *DOMRenderer) []core.Mutation {
+func flushFx(r *DOMRenderer) []engine.Mutation {
 	muts := r.Scheduler.Flush()
 	r.Scheduler.RunEffects()
 	return muts
 }
 
 func TestDOMRenderElement(t *testing.T) {
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag:   "div",
-		Attrs: []core.Attr{{Name: "class", Value: "greeting"}},
-		Children: []core.Node{
-			&core.TextNode{Value: "hello"},
+		Attrs: []engine.Attr{{Name: "class", Value: "greeting"}},
+		Children: []engine.Node{
+			&engine.TextNode{Value: "hello"},
 		},
 	}
 	r := New()
@@ -36,22 +36,22 @@ func TestDOMRenderElement(t *testing.T) {
 	if len(muts) == 0 {
 		t.Fatal("expected mutations")
 	}
-	if muts[0].Type != core.MutCreateElement || muts[0].Val() != "div" {
+	if muts[0].Type != engine.MutCreateElement || muts[0].Val() != "div" {
 		t.Fatalf("expected CreateElement(div), got %v", muts[0])
 	}
 }
 
 func TestDOMRenderTypedFields(t *testing.T) {
-	count := core.NewSignal(0)
-	n := &core.ElementNode{
+	count := engine.NewSignal(0)
+	n := &engine.ElementNode{
 		Tag:   "span",
-		Attrs: []core.Attr{{Name: "class", Value: "greeting"}},
-		Props: []core.Prop{{Name: "value", Value: "hello"}},
-		Binds: []core.Bind{{
-			Target: core.BindToProp, Name: "textContent", Signal: count,
+		Attrs: []engine.Attr{{Name: "class", Value: "greeting"}},
+		Props: []engine.Prop{{Name: "value", Value: "hello"}},
+		Binds: []engine.Bind{{
+			Target: engine.BindToProp, Name: "textContent", Signal: count,
 		}},
-		Handlers: []core.Handler{{
-			Event: "click", Fn: func(core.EventData) {},
+		Handlers: []engine.Handler{{
+			Event: "click", Fn: func(engine.EventData) {},
 		}},
 	}
 	r := New()
@@ -59,16 +59,16 @@ func TestDOMRenderTypedFields(t *testing.T) {
 	if len(muts) < 4 {
 		t.Fatalf("expected at least 4 mutations, got %d", len(muts))
 	}
-	if muts[1].Type != core.MutSetAttribute && muts[1].Key != "class" {
+	if muts[1].Type != engine.MutSetAttribute && muts[1].Key != "class" {
 		t.Fatalf("expected SetAttribute for class, got %v", muts[1])
 	}
 	foundProp := false
 	foundBind := false
 	for _, m := range muts {
-		if m.Type == core.MutSetProperty && m.Key == "value" {
+		if m.Type == engine.MutSetProperty && m.Key == "value" {
 			foundProp = true
 		}
-		if m.Type == core.MutSetProperty && m.Key == "textContent" {
+		if m.Type == engine.MutSetProperty && m.Key == "textContent" {
 			foundBind = true
 		}
 	}
@@ -81,11 +81,11 @@ func TestDOMRenderTypedFields(t *testing.T) {
 }
 
 func TestDOMReactiveUpdate(t *testing.T) {
-	count := core.NewSignal(0)
-	n := &core.ElementNode{
+	count := engine.NewSignal(0)
+	n := &engine.ElementNode{
 		Tag: "span",
-		Binds: []core.Bind{{
-			Target: core.BindToProp, Name: "textContent", Signal: count,
+		Binds: []engine.Bind{{
+			Target: engine.BindToProp, Name: "textContent", Signal: count,
 		}},
 	}
 	r := New()
@@ -103,11 +103,11 @@ func TestDOMReactiveUpdate(t *testing.T) {
 }
 
 func TestDOMTextNodeSignal(t *testing.T) {
-	name := core.NewSignal("world")
-	n := &core.ElementNode{
+	name := engine.NewSignal("world")
+	n := &engine.ElementNode{
 		Tag: "div",
-		Children: []core.Node{
-			&core.TextNode{Value: name},
+		Children: []engine.Node{
+			&engine.TextNode{Value: name},
 		},
 	}
 	r := New()
@@ -123,10 +123,10 @@ func TestDOMTextNodeSignal(t *testing.T) {
 }
 
 func TestDOMFragment(t *testing.T) {
-	n := &core.FragmentNode{
-		Children: []core.Node{
-			&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "a"}}},
-			&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "b"}}},
+	n := &engine.FragmentNode{
+		Children: []engine.Node{
+			&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "a"}}},
+			&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "b"}}},
 		},
 	}
 	r := New()
@@ -137,10 +137,10 @@ func TestDOMFragment(t *testing.T) {
 }
 
 func TestDOMComponentNode(t *testing.T) {
-	greeting := core.Component("Greeting", func() core.Node {
-		return &core.ElementNode{
+	greeting := engine.Component("Greeting", func() engine.Node {
+		return &engine.ElementNode{
 			Tag:   "p",
-			Props: []core.Prop{{Name: "textContent", Value: "hello"}},
+			Props: []engine.Prop{{Name: "textContent", Value: "hello"}},
 		}
 	})
 	r := New()
@@ -151,19 +151,19 @@ func TestDOMComponentNode(t *testing.T) {
 	if len(muts) < 3 {
 		t.Fatalf("expected at least 3 mutations (create + prop + append root), got %d", len(muts))
 	}
-	if muts[0].Type != core.MutCreateElement || muts[0].Val() != "p" {
+	if muts[0].Type != engine.MutCreateElement || muts[0].Val() != "p" {
 		t.Fatalf("expected CreateElement(p), got %v", muts[0])
 	}
 }
 
 func TestDOMNestedComponent(t *testing.T) {
-	inner := core.Component("Inner", func() core.Node {
-		return &core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "inner"}}}
+	inner := engine.Component("Inner", func() engine.Node {
+		return &engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "inner"}}}
 	})
-	outer := core.Component("Outer", func() core.Node {
-		return &core.ElementNode{
+	outer := engine.Component("Outer", func() engine.Node {
+		return &engine.ElementNode{
 			Tag:      "div",
-			Children: []core.Node{inner},
+			Children: []engine.Node{inner},
 		}
 	})
 	r := New()
@@ -171,24 +171,24 @@ func TestDOMNestedComponent(t *testing.T) {
 	if len(muts) < 4 {
 		t.Fatalf("expected at least 4 mutations, got %d: %v", len(muts), muts)
 	}
-	if muts[0].Type != core.MutCreateElement || muts[0].Val() != "div" {
+	if muts[0].Type != engine.MutCreateElement || muts[0].Val() != "div" {
 		t.Fatalf("expected CreateElement(div), got %v", muts[0])
 	}
 }
 
 func TestDOMScopeNodeFirstRender(t *testing.T) {
-	signal := core.NewSignal("hello")
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
-			return &core.ElementNode{
+	signal := engine.NewSignal("hello")
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
+			return &engine.ElementNode{
 				Tag:   "p",
-				Attrs: []core.Attr{{Name: "class", Value: "greeting"}},
-				Binds: []core.Bind{{
-					Target: core.BindToProp, Name: "textContent", Signal: signal,
+				Attrs: []engine.Attr{{Name: "class", Value: "greeting"}},
+				Binds: []engine.Bind{{
+					Target: engine.BindToProp, Name: "textContent", Signal: signal,
 				}},
 			}
 		},
-		Deps: []core.SignalAccessor{signal},
+		Deps: []engine.SignalAccessor{signal},
 	}
 	r := New()
 	muts, id := renderFx(r, scope)
@@ -198,30 +198,30 @@ func TestDOMScopeNodeFirstRender(t *testing.T) {
 	if len(muts) < 3 {
 		t.Fatalf("expected at least 3 mutations, got %d", len(muts))
 	}
-	if muts[0].Type != core.MutCreateElement || muts[0].Val() != "p" {
+	if muts[0].Type != engine.MutCreateElement || muts[0].Val() != "p" {
 		t.Fatalf("expected CreateElement(p), got %v", muts[0])
 	}
 }
 
 func TestDOMScopeReRender(t *testing.T) {
-	show := core.NewSignal(true)
+	show := engine.NewSignal(true)
 
 	renderCount := 0
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			renderCount++
 			if show.Get() {
-				return &core.ElementNode{
+				return &engine.ElementNode{
 					Tag:   "div",
-					Attrs: []core.Attr{{Name: "class", Value: "visible"}},
+					Attrs: []engine.Attr{{Name: "class", Value: "visible"}},
 				}
 			}
-			return &core.ElementNode{
+			return &engine.ElementNode{
 				Tag:   "div",
-				Attrs: []core.Attr{{Name: "class", Value: "hidden"}},
+				Attrs: []engine.Attr{{Name: "class", Value: "hidden"}},
 			}
 		},
-		Deps: []core.SignalAccessor{show},
+		Deps: []engine.SignalAccessor{show},
 	}
 
 	r := New()
@@ -247,7 +247,7 @@ func TestDOMScopeReRender(t *testing.T) {
 
 	foundSet := false
 	for _, m := range diffMuts {
-		if m.Type == core.MutSetAttribute && m.Key == "class" {
+		if m.Type == engine.MutSetAttribute && m.Key == "class" {
 			foundSet = true
 			if m.Val() != "hidden" {
 				t.Fatalf("expected class=hidden, got %s", m.Val())
@@ -261,7 +261,7 @@ func TestDOMScopeReRender(t *testing.T) {
 		t.Fatalf("expected 2 renders, got %d", renderCount)
 	}
 
-	el, ok := scope.Prev.(*core.ElementNode)
+	el, ok := scope.Prev.(*engine.ElementNode)
 	if !ok {
 		t.Fatalf("expected ElementNode in Prev, got %T", scope.Prev)
 	}
@@ -271,15 +271,15 @@ func TestDOMScopeReRender(t *testing.T) {
 }
 
 func TestDOMScopeStructuralChange(t *testing.T) {
-	show := core.NewSignal(true)
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	show := engine.NewSignal(true)
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			if show.Get() {
-				return &core.ElementNode{Tag: "div"}
+				return &engine.ElementNode{Tag: "div"}
 			}
-			return &core.ElementNode{Tag: "span"}
+			return &engine.ElementNode{Tag: "span"}
 		},
-		Deps: []core.SignalAccessor{show},
+		Deps: []engine.SignalAccessor{show},
 	}
 
 	r := New()
@@ -298,14 +298,14 @@ func TestDOMScopeStructuralChange(t *testing.T) {
 	hasCreate := false
 	hasAppend := false
 	for _, m := range diffMuts {
-		if m.Type == core.MutCreateElement && m.Val() == "span" {
+		if m.Type == engine.MutCreateElement && m.Val() == "span" {
 			hasCreate = true
 		}
-		if m.Type == core.MutRemoveNode && m.NodeID == 1 {
+		if m.Type == engine.MutRemoveNode && m.NodeID == 1 {
 			hasRemove = true
 		}
 		// New content goes in before the scope's end anchor.
-		if m.Type == core.MutInsertBefore && m.RefID == scope.Anchor && m.ChildID != 0 {
+		if m.Type == engine.MutInsertBefore && m.RefID == scope.Anchor && m.ChildID != 0 {
 			hasAppend = true
 		}
 	}
@@ -322,22 +322,22 @@ func TestDOMScopeStructuralChange(t *testing.T) {
 
 func TestDOMScopeUnmountCleanup(t *testing.T) {
 	cleanupCalled := 0
-	toggle := core.NewSignal(true)
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	toggle := engine.NewSignal(true)
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			if toggle.Get() {
-				return core.Component("WithEffect", func() core.Node {
+				return engine.Component("WithEffect", func() engine.Node {
 					hooks.UseEffect(nil, func() func() {
 						return func() {
 							cleanupCalled++
 						}
 					})
-					return &core.ElementNode{Tag: "p", Props: []core.Prop{{Name: "textContent", Value: "visible"}}}
+					return &engine.ElementNode{Tag: "p", Props: []engine.Prop{{Name: "textContent", Value: "visible"}}}
 				})
 			}
-			return &core.ElementNode{Tag: "p", Props: []core.Prop{{Name: "textContent", Value: "hidden"}}}
+			return &engine.ElementNode{Tag: "p", Props: []engine.Prop{{Name: "textContent", Value: "hidden"}}}
 		},
-		Deps: []core.SignalAccessor{toggle},
+		Deps: []engine.SignalAccessor{toggle},
 	}
 
 	r := New()
@@ -364,41 +364,41 @@ func TestDOMScopeUnmountCleanup(t *testing.T) {
 }
 
 func TestDOMScopeInsideComponentInsideScope(t *testing.T) {
-	name := core.NewSignal("")
+	name := engine.NewSignal("")
 
 	innerRenderCount := 0
-	innerScope := &core.ScopeNode{
-		Render: func() core.Node {
+	innerScope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			innerRenderCount++
-			return &core.ElementNode{
+			return &engine.ElementNode{
 				Tag:   "p",
-				Props: []core.Prop{{Name: "textContent", Value: "Hello " + name.Get()}},
+				Props: []engine.Prop{{Name: "textContent", Value: "Hello " + name.Get()}},
 			}
 		},
-		Deps: []core.SignalAccessor{name},
+		Deps: []engine.SignalAccessor{name},
 	}
 
-	component := core.Component("Wrapper", func() core.Node {
-		return &core.ElementNode{
+	component := engine.Component("Wrapper", func() engine.Node {
+		return &engine.ElementNode{
 			Tag:      "div",
-			Children: []core.Node{innerScope},
+			Children: []engine.Node{innerScope},
 		}
 	})
 
-	show := core.NewSignal(true)
+	show := engine.NewSignal(true)
 	outerRenderCount := 0
-	outerScope := &core.ScopeNode{
-		Render: func() core.Node {
+	outerScope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			outerRenderCount++
 			if show.Get() {
-				return &core.ElementNode{
+				return &engine.ElementNode{
 					Tag:      "div",
-					Children: []core.Node{component},
+					Children: []engine.Node{component},
 				}
 			}
-			return &core.ElementNode{Tag: "span"}
+			return &engine.ElementNode{Tag: "span"}
 		},
-		Deps: []core.SignalAccessor{show},
+		Deps: []engine.SignalAccessor{show},
 	}
 
 	r := New()
@@ -424,7 +424,7 @@ func TestDOMScopeInsideComponentInsideScope(t *testing.T) {
 	}
 	foundTextContent := false
 	for _, m := range innerMuts {
-		if m.Type == core.MutSetProperty && m.Key == "textContent" {
+		if m.Type == engine.MutSetProperty && m.Key == "textContent" {
 			foundTextContent = true
 			if m.Val() != "Hello World" {
 				t.Fatalf("expected 'Hello World', got %v", m.Val())
@@ -445,7 +445,7 @@ func TestDOMScopeInsideComponentInsideScope(t *testing.T) {
 	}
 	hasRemove := false
 	for _, m := range outerMuts {
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			hasRemove = true
 			break
 		}
@@ -458,17 +458,17 @@ func TestDOMScopeInsideComponentInsideScope(t *testing.T) {
 }
 
 func TestDOMDiffRemovesStaleAttrsAndProps(t *testing.T) {
-	show := core.NewSignal("a")
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	show := engine.NewSignal("a")
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			v := show.Get()
-			return &core.ElementNode{
+			return &engine.ElementNode{
 				Tag:   "div",
-				Attrs: []core.Attr{{Name: "class", Value: v}},
-				Props: []core.Prop{{Name: "value", Value: v}},
+				Attrs: []engine.Attr{{Name: "class", Value: v}},
+				Props: []engine.Prop{{Name: "value", Value: v}},
 			}
 		},
-		Deps: []core.SignalAccessor{show},
+		Deps: []engine.SignalAccessor{show},
 	}
 
 	r := New()
@@ -482,10 +482,10 @@ func TestDOMDiffRemovesStaleAttrsAndProps(t *testing.T) {
 	hasAttr := false
 	hasProp := false
 	for _, m := range muts {
-		if m.Type == core.MutSetAttribute && m.Key == "class" {
+		if m.Type == engine.MutSetAttribute && m.Key == "class" {
 			hasAttr = true
 		}
-		if m.Type == core.MutSetProperty && m.Key == "value" {
+		if m.Type == engine.MutSetProperty && m.Key == "value" {
 			hasProp = true
 		}
 	}
@@ -498,15 +498,15 @@ func TestDOMDiffRemovesStaleAttrsAndProps(t *testing.T) {
 }
 
 func TestDiffTypeChangeNoPanic(t *testing.T) {
-	sig := core.NewSignal(true)
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	sig := engine.NewSignal(true)
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			if sig.Get() {
-				return &core.ElementNode{Tag: "div"}
+				return &engine.ElementNode{Tag: "div"}
 			}
-			return &core.TextNode{Value: "text"}
+			return &engine.TextNode{Value: "text"}
 		},
-		Deps: []core.SignalAccessor{sig},
+		Deps: []engine.SignalAccessor{sig},
 	}
 
 	r := New()
@@ -519,10 +519,10 @@ func TestDiffTypeChangeNoPanic(t *testing.T) {
 	hasRemove := false
 	hasCreate := false
 	for _, m := range muts {
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			hasRemove = true
 		}
-		if m.Type == core.MutCreateElement && m.Val() == "#text" {
+		if m.Type == engine.MutCreateElement && m.Val() == "#text" {
 			hasCreate = true
 		}
 	}
@@ -535,15 +535,15 @@ func TestDiffTypeChangeNoPanic(t *testing.T) {
 }
 
 func TestDOMFragmentInsideElement(t *testing.T) {
-	frag := &core.FragmentNode{
-		Children: []core.Node{
-			&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "a"}}},
-			&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "b"}}},
+	frag := &engine.FragmentNode{
+		Children: []engine.Node{
+			&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "a"}}},
+			&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "b"}}},
 		},
 	}
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag:      "div",
-		Children: []core.Node{frag},
+		Children: []engine.Node{frag},
 	}
 	r := New()
 	muts, _ := renderFx(r, n)
@@ -553,7 +553,7 @@ func TestDOMFragmentInsideElement(t *testing.T) {
 
 	spanCount := 0
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement && m.Val() == "span" {
+		if m.Type == engine.MutCreateElement && m.Val() == "span" {
 			spanCount++
 		}
 	}
@@ -563,37 +563,37 @@ func TestDOMFragmentInsideElement(t *testing.T) {
 }
 
 func TestDOMDeepNestedScopes(t *testing.T) {
-	outerSig := core.NewSignal(0)
-	innerSig := core.NewSignal("")
+	outerSig := engine.NewSignal(0)
+	innerSig := engine.NewSignal("")
 
-	deepest := &core.ScopeNode{
-		Render: func() core.Node {
-			return &core.ElementNode{
+	deepest := &engine.ScopeNode{
+		Render: func() engine.Node {
+			return &engine.ElementNode{
 				Tag:   "p",
-				Props: []core.Prop{{Name: "textContent", Value: innerSig.Get() + " " + fmt.Sprint(outerSig.Get())}},
+				Props: []engine.Prop{{Name: "textContent", Value: innerSig.Get() + " " + fmt.Sprint(outerSig.Get())}},
 			}
 		},
-		Deps: []core.SignalAccessor{innerSig, outerSig},
+		Deps: []engine.SignalAccessor{innerSig, outerSig},
 	}
 
-	middle := &core.ScopeNode{
-		Render: func() core.Node {
-			return &core.ElementNode{
+	middle := &engine.ScopeNode{
+		Render: func() engine.Node {
+			return &engine.ElementNode{
 				Tag:      "div",
-				Children: []core.Node{core.Component("Inner", func() core.Node { return deepest })},
+				Children: []engine.Node{engine.Component("Inner", func() engine.Node { return deepest })},
 			}
 		},
-		Deps: []core.SignalAccessor{outerSig},
+		Deps: []engine.SignalAccessor{outerSig},
 	}
 
-	outer := &core.ScopeNode{
-		Render: func() core.Node {
-			return &core.ElementNode{
+	outer := &engine.ScopeNode{
+		Render: func() engine.Node {
+			return &engine.ElementNode{
 				Tag:      "div",
-				Children: []core.Node{middle},
+				Children: []engine.Node{middle},
 			}
 		},
-		Deps: []core.SignalAccessor{outerSig},
+		Deps: []engine.SignalAccessor{outerSig},
 	}
 
 	r := New()
@@ -616,10 +616,10 @@ func TestDOMDeepNestedScopes(t *testing.T) {
 }
 
 func TestDOMEventNotEmitted(t *testing.T) {
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag: "button",
-		Handlers: []core.Handler{{
-			Event: "click", Fn: func(core.EventData) {},
+		Handlers: []engine.Handler{{
+			Event: "click", Fn: func(engine.EventData) {},
 		}},
 	}
 	r := New()
@@ -629,7 +629,7 @@ func TestDOMEventNotEmitted(t *testing.T) {
 		if m.Key != "click" {
 			continue
 		}
-		if m.Type != core.MutListen || m.Val() != true {
+		if m.Type != engine.MutListen || m.Val() != true {
 			t.Fatalf("a handler reached the DOM as %v: %+v", m.Type, m)
 		}
 		listens++
@@ -640,17 +640,17 @@ func TestDOMEventNotEmitted(t *testing.T) {
 }
 
 func TestDOMDiffRebindsSignals(t *testing.T) {
-	sig := core.NewSignal("a")
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
-			return &core.ElementNode{
+	sig := engine.NewSignal("a")
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
+			return &engine.ElementNode{
 				Tag: "div",
-				Binds: []core.Bind{{
-					Target: core.BindToProp, Name: "textContent", Signal: sig,
+				Binds: []engine.Bind{{
+					Target: engine.BindToProp, Name: "textContent", Signal: sig,
 				}},
 			}
 		},
-		Deps: []core.SignalAccessor{sig},
+		Deps: []engine.SignalAccessor{sig},
 	}
 
 	r := New()
@@ -663,7 +663,7 @@ func TestDOMDiffRebindsSignals(t *testing.T) {
 	}
 	found := false
 	for _, m := range muts {
-		if m.Type == core.MutSetProperty && m.Key == "textContent" && m.Val() == "b" {
+		if m.Type == engine.MutSetProperty && m.Key == "textContent" && m.Val() == "b" {
 			found = true
 		}
 	}
@@ -674,21 +674,21 @@ func TestDOMDiffRebindsSignals(t *testing.T) {
 
 func TestDOMDiffReplacesHandlers(t *testing.T) {
 	var called bool
-	sig := core.NewSignal(0)
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	sig := engine.NewSignal(0)
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			v := sig.Get()
-			return &core.ElementNode{
+			return &engine.ElementNode{
 				Tag: "button",
-				Handlers: []core.Handler{{
+				Handlers: []engine.Handler{{
 					Event: "click",
-					Fn: func(core.EventData) {
+					Fn: func(engine.EventData) {
 						called = v == 1
 					},
 				}},
 			}
 		},
-		Deps: []core.SignalAccessor{sig},
+		Deps: []engine.SignalAccessor{sig},
 	}
 
 	r := New()
@@ -705,12 +705,12 @@ func TestDOMDiffReplacesHandlers(t *testing.T) {
 
 func TestDOMDispatchReturnsOptionsAndRecovers(t *testing.T) {
 	r := New()
-	n := &core.ElementNode{
+	n := &engine.ElementNode{
 		Tag: "button",
-		Handlers: []core.Handler{{
+		Handlers: []engine.Handler{{
 			Event: "click",
-			Fn:    func(core.EventData) {},
-			Options: core.HandlerOptions{
+			Fn:    func(engine.EventData) {},
+			Options: engine.HandlerOptions{
 				PreventDefault:  true,
 				StopPropagation: false,
 			},
@@ -731,10 +731,10 @@ func TestDOMDispatchReturnsOptionsAndRecovers(t *testing.T) {
 		t.Fatal("expected no handler for input")
 	}
 
-	nilNode := &core.ElementNode{
+	nilNode := &engine.ElementNode{
 		Tag: "button",
-		Handlers: []core.Handler{{
-			Event: "click", Fn: func(core.EventData) { panic("test") },
+		Handlers: []engine.Handler{{
+			Event: "click", Fn: func(engine.EventData) { panic("test") },
 		}},
 	}
 	r2 := New()
@@ -746,11 +746,11 @@ func TestDOMDispatchReturnsOptionsAndRecovers(t *testing.T) {
 }
 
 func TestUnbindCancelsSubscription(t *testing.T) {
-	sig := core.NewSignal(0)
-	n := &core.ElementNode{
+	sig := engine.NewSignal(0)
+	n := &engine.ElementNode{
 		Tag: "div",
-		Binds: []core.Bind{{
-			Target: core.BindToProp, Name: "textContent", Signal: sig,
+		Binds: []engine.Bind{{
+			Target: engine.BindToProp, Name: "textContent", Signal: sig,
 		}},
 	}
 	r := New()
@@ -761,19 +761,19 @@ func TestUnbindCancelsSubscription(t *testing.T) {
 	sig.Set(42)
 	muts := flushFx(r)
 	for _, m := range muts {
-		if m.Type == core.MutSetProperty {
+		if m.Type == engine.MutSetProperty {
 			t.Fatal("expected no mutations after unbind")
 		}
 	}
 }
 
 func TestDOMRootMounting(t *testing.T) {
-	n := &core.ElementNode{Tag: "div"}
+	n := &engine.ElementNode{Tag: "div"}
 	r := New()
 	muts, _ := renderFx(r, n)
 	hasAppend := false
 	for _, m := range muts {
-		if m.Type == core.MutAppendChild && m.NodeID == 0 && m.ChildID == 1 {
+		if m.Type == engine.MutAppendChild && m.NodeID == 0 && m.ChildID == 1 {
 			hasAppend = true
 		}
 	}
@@ -783,21 +783,21 @@ func TestDOMRootMounting(t *testing.T) {
 }
 
 func TestDOMScopeStructuralChangeWithParent(t *testing.T) {
-	sig := core.NewSignal(true)
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	sig := engine.NewSignal(true)
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			if sig.Get() {
-				return &core.ElementNode{Tag: "div"}
+				return &engine.ElementNode{Tag: "div"}
 			}
-			return &core.ElementNode{Tag: "span"}
+			return &engine.ElementNode{Tag: "span"}
 		},
-		Deps: []core.SignalAccessor{sig},
+		Deps: []engine.SignalAccessor{sig},
 	}
 
 	r := New()
-	parent := &core.ElementNode{
+	parent := &engine.ElementNode{
 		Tag:      "main",
-		Children: []core.Node{scope},
+		Children: []engine.Node{scope},
 	}
 	initMuts, _ := renderFx(r, parent)
 	_ = initMuts
@@ -810,7 +810,7 @@ func TestDOMScopeStructuralChangeWithParent(t *testing.T) {
 
 	hasInsert := false
 	for _, m := range diffMuts {
-		if m.Type == core.MutInsertBefore && m.NodeID == 1 {
+		if m.Type == engine.MutInsertBefore && m.NodeID == 1 {
 			hasInsert = true
 			break
 		}
@@ -824,19 +824,19 @@ func TestDOMScopeStructuralChangeWithParent(t *testing.T) {
 // pattern) must re-attach the re-shown element to its parent. Regression for
 // the case where the old root has no DOM node to anchor against.
 func TestDOMScopeEmptyToElementReattaches(t *testing.T) {
-	sig := core.NewSignal(true)
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	sig := engine.NewSignal(true)
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			if sig.Get() {
-				return &core.ElementNode{Tag: "p", Children: []core.Node{&core.TextNode{Value: "hi"}}}
+				return &engine.ElementNode{Tag: "p", Children: []engine.Node{&engine.TextNode{Value: "hi"}}}
 			}
-			return &core.FragmentNode{}
+			return &engine.FragmentNode{}
 		},
-		Deps: []core.SignalAccessor{sig},
+		Deps: []engine.SignalAccessor{sig},
 	}
 
 	r := New()
-	parent := &core.ElementNode{Tag: "div", Children: []core.Node{scope}}
+	parent := &engine.ElementNode{Tag: "div", Children: []engine.Node{scope}}
 	renderFx(r, parent)
 
 	sig.Set(false) // hide
@@ -847,7 +847,7 @@ func TestDOMScopeEmptyToElementReattaches(t *testing.T) {
 
 	var createdID int
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement && m.Val() == "p" {
+		if m.Type == engine.MutCreateElement && m.Val() == "p" {
 			createdID = m.NodeID
 		}
 	}
@@ -856,7 +856,7 @@ func TestDOMScopeEmptyToElementReattaches(t *testing.T) {
 	}
 	attached := false
 	for _, m := range muts {
-		if (m.Type == core.MutAppendChild || m.Type == core.MutInsertBefore) && m.ChildID == createdID {
+		if (m.Type == engine.MutAppendChild || m.Type == engine.MutInsertBefore) && m.ChildID == createdID {
 			attached = true
 			break
 		}
@@ -867,31 +867,31 @@ func TestDOMScopeEmptyToElementReattaches(t *testing.T) {
 }
 
 func TestDOMChildrenInsertBeforeRefID(t *testing.T) {
-	sig := core.NewSignal(0)
-	scope := &core.ScopeNode{
-		Render: func() core.Node {
+	sig := engine.NewSignal(0)
+	scope := &engine.ScopeNode{
+		Render: func() engine.Node {
 			v := sig.Get()
 			if v == 0 {
-				return &core.ElementNode{
+				return &engine.ElementNode{
 					Tag: "div",
-					Children: []core.Node{
-						&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "a"}}},
-						&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "b"}}},
-						&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "c"}}},
+					Children: []engine.Node{
+						&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "a"}}},
+						&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "b"}}},
+						&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "c"}}},
 					},
 				}
 			}
-			return &core.ElementNode{
+			return &engine.ElementNode{
 				Tag: "div",
-				Children: []core.Node{
-					&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "x"}}},
-					&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "a"}}},
-					&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "b"}}},
-					&core.ElementNode{Tag: "span", Attrs: []core.Attr{{Name: "class", Value: "c"}}},
+				Children: []engine.Node{
+					&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "x"}}},
+					&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "a"}}},
+					&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "b"}}},
+					&engine.ElementNode{Tag: "span", Attrs: []engine.Attr{{Name: "class", Value: "c"}}},
 				},
 			}
 		},
-		Deps: []core.SignalAccessor{sig},
+		Deps: []engine.SignalAccessor{sig},
 	}
 
 	r := New()
@@ -901,7 +901,7 @@ func TestDOMChildrenInsertBeforeRefID(t *testing.T) {
 	muts := flushFx(r)
 	foundInsert := false
 	for _, m := range muts {
-		if m.Type == core.MutInsertBefore {
+		if m.Type == engine.MutInsertBefore {
 			foundInsert = true
 			break
 		}
@@ -911,23 +911,23 @@ func TestDOMChildrenInsertBeforeRefID(t *testing.T) {
 	}
 }
 
-func makeKeyedSpan(key string, text string) *core.ElementNode {
-	return &core.ElementNode{
+func makeKeyedSpan(key string, text string) *engine.ElementNode {
+	return &engine.ElementNode{
 		Tag:   "span",
 		Key:   key,
-		Attrs: []core.Attr{{Name: "class", Value: text}},
+		Attrs: []engine.Attr{{Name: "class", Value: text}},
 	}
 }
 
 func TestKeyedReorderReusesIDs(t *testing.T) {
-	old := []core.Node{
+	old := []engine.Node{
 		makeKeyedSpan("a", "a"),
 		makeKeyedSpan("b", "b"),
 		makeKeyedSpan("c", "c"),
 		makeKeyedSpan("d", "d"),
 		makeKeyedSpan("e", "e"),
 	}
-	rev := []core.Node{
+	rev := []engine.Node{
 		makeKeyedSpan("e", "e"),
 		makeKeyedSpan("d", "d"),
 		makeKeyedSpan("c", "c"),
@@ -936,18 +936,18 @@ func TestKeyedReorderReusesIDs(t *testing.T) {
 	}
 
 	r := New()
-	renderFx(r, &core.ElementNode{Tag: "div", Children: old})
+	renderFx(r, &engine.ElementNode{Tag: "div", Children: old})
 	parentID := 1
-	var muts []core.Mutation
+	var muts []engine.Mutation
 	r.diffChildren(parentID, old, rev, 0, &muts)
 
 	removeCount := 0
 	createCount := 0
 	for _, m := range muts {
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			removeCount++
 		}
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			createCount++
 		}
 	}
@@ -957,29 +957,29 @@ func TestKeyedReorderReusesIDs(t *testing.T) {
 }
 
 func TestKeyedRemoveFirst(t *testing.T) {
-	old := []core.Node{
+	old := []engine.Node{
 		makeKeyedSpan("a", "a"),
 		makeKeyedSpan("b", "b"),
 		makeKeyedSpan("c", "c"),
 	}
-	new := []core.Node{
+	new := []engine.Node{
 		makeKeyedSpan("b", "b"),
 		makeKeyedSpan("c", "c"),
 	}
 
 	r := New()
-	renderFx(r, &core.ElementNode{Tag: "div", Children: old})
+	renderFx(r, &engine.ElementNode{Tag: "div", Children: old})
 	parentID := 1
-	var muts []core.Mutation
+	var muts []engine.Mutation
 	r.diffChildren(parentID, old, new, 0, &muts)
 
 	removeCount := 0
 	createCount := 0
 	for _, m := range muts {
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			removeCount++
 		}
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			createCount++
 		}
 	}
@@ -992,25 +992,25 @@ func TestKeyedRemoveFirst(t *testing.T) {
 }
 
 func TestKeyedInsertMiddle(t *testing.T) {
-	old := []core.Node{
+	old := []engine.Node{
 		makeKeyedSpan("a", "a"),
 		makeKeyedSpan("b", "b"),
 	}
-	new := []core.Node{
+	new := []engine.Node{
 		makeKeyedSpan("a", "a"),
 		makeKeyedSpan("c", "c"),
 		makeKeyedSpan("b", "b"),
 	}
 
 	r := New()
-	renderFx(r, &core.ElementNode{Tag: "div", Children: old})
+	renderFx(r, &engine.ElementNode{Tag: "div", Children: old})
 	parentID := 1
-	var muts []core.Mutation
+	var muts []engine.Mutation
 	r.diffChildren(parentID, old, new, 0, &muts)
 
 	createCount := 0
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			createCount++
 		}
 	}
@@ -1020,7 +1020,7 @@ func TestKeyedInsertMiddle(t *testing.T) {
 
 	insertCount := 0
 	for _, m := range muts {
-		if m.Type == core.MutInsertBefore {
+		if m.Type == engine.MutInsertBefore {
 			insertCount++
 		}
 	}
@@ -1030,30 +1030,30 @@ func TestKeyedInsertMiddle(t *testing.T) {
 }
 
 func TestKeyedAndUnkeyedMix(t *testing.T) {
-	old := []core.Node{
+	old := []engine.Node{
 		makeKeyedSpan("k1", "k1"),
-		&core.TextNode{Value: "unkeyed1"},
+		&engine.TextNode{Value: "unkeyed1"},
 		makeKeyedSpan("k2", "k2"),
 	}
-	new := []core.Node{
-		&core.TextNode{Value: "unkeyed1"},
+	new := []engine.Node{
+		&engine.TextNode{Value: "unkeyed1"},
 		makeKeyedSpan("k1", "k1"),
-		&core.TextNode{Value: "unkeyed2"},
+		&engine.TextNode{Value: "unkeyed2"},
 	}
 
 	r := New()
-	renderFx(r, &core.ElementNode{Tag: "div", Children: old})
+	renderFx(r, &engine.ElementNode{Tag: "div", Children: old})
 	parentID := 1
-	var muts []core.Mutation
+	var muts []engine.Mutation
 	r.diffChildren(parentID, old, new, 0, &muts)
 
 	createCount := 0
 	removeCount := 0
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			createCount++
 		}
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			removeCount++
 		}
 	}
@@ -1124,18 +1124,18 @@ func (d *fakeDOM) forget(n *fakeNode) {
 
 // apply mirrors runtime/goowee.js: AppendChild only attaches a detached node;
 // InsertBefore moves the node and inserts at the reference's actual parent.
-func (d *fakeDOM) apply(muts []core.Mutation) {
+func (d *fakeDOM) apply(muts []engine.Mutation) {
 	for _, m := range muts {
 		switch m.Type {
-		case core.MutCreateElement:
+		case engine.MutCreateElement:
 			d.nodes[m.NodeID] = &fakeNode{ID: m.NodeID, Tag: m.Val().(string)}
-		case core.MutAppendChild:
+		case engine.MutAppendChild:
 			p, c := d.nodes[m.NodeID], d.nodes[m.ChildID]
 			if p != nil && c != nil && !c.attached {
 				p.Children = append(p.Children, c.ID)
 				c.ParentID, c.attached = p.ID, true
 			}
-		case core.MutInsertBefore:
+		case engine.MutInsertBefore:
 			c := d.nodes[m.ChildID]
 			if c == nil {
 				continue
@@ -1160,7 +1160,7 @@ func (d *fakeDOM) apply(muts []core.Mutation) {
 			copy(p.Children[idx+1:], p.Children[idx:])
 			p.Children[idx] = c.ID
 			c.ParentID, c.attached = p.ID, true
-		case core.MutPortalAppend:
+		case engine.MutPortalAppend:
 			c := d.nodes[m.ChildID]
 			if c == nil {
 				continue
@@ -1172,14 +1172,14 @@ func (d *fakeDOM) apply(muts []core.Mutation) {
 			d.detach(c)
 			p.Children = append(p.Children, c.ID)
 			c.ParentID, c.attached = p.ID, true
-		case core.MutRemoveNode:
+		case engine.MutRemoveNode:
 			if n := d.nodes[m.NodeID]; n != nil {
 				d.detach(n)
 				d.forget(n)
 			}
-		case core.MutSetAttribute:
-		case core.MutSetProperty:
-		case core.MutRemoveAttribute:
+		case engine.MutSetAttribute:
+		case engine.MutSetProperty:
+		case engine.MutRemoveAttribute:
 		}
 	}
 }
@@ -1207,27 +1207,27 @@ func TestFakeDOMKeyedProperty(t *testing.T) {
 		oldIdx := pickPerm(seed*2, len(keys), len(keys))
 		newIdx := pickPerm(seed*2+1, len(keys), len(keys))
 
-		oldNodes := make([]core.Node, len(oldIdx))
+		oldNodes := make([]engine.Node, len(oldIdx))
 		for i, ki := range oldIdx {
-			oldNodes[i] = &core.ElementNode{Tag: keys[ki], Key: keys[ki]}
+			oldNodes[i] = &engine.ElementNode{Tag: keys[ki], Key: keys[ki]}
 		}
-		newNodes := make([]core.Node, len(newIdx))
+		newNodes := make([]engine.Node, len(newIdx))
 		for i, ki := range newIdx {
-			newNodes[i] = &core.ElementNode{Tag: keys[ki], Key: keys[ki]}
+			newNodes[i] = &engine.ElementNode{Tag: keys[ki], Key: keys[ki]}
 		}
 
 		r := New()
-		renderFx(r, &core.ElementNode{Tag: "div", Children: oldNodes})
+		renderFx(r, &engine.ElementNode{Tag: "div", Children: oldNodes})
 
 		parentID := 1
-		var muts []core.Mutation
+		var muts []engine.Mutation
 		r.diffChildren(parentID, oldNodes, newNodes, 0, &muts)
 
 		fd := newFakeDOM()
 		fd.nodes[parentID] = &fakeNode{ID: parentID, Tag: "div"}
 
 		for _, n := range oldNodes {
-			if el, ok := n.(*core.ElementNode); ok {
+			if el, ok := n.(*engine.ElementNode); ok {
 				fd.nodes[el.ID] = &fakeNode{ID: el.ID, Tag: el.Tag, ParentID: parentID, attached: true}
 				fd.nodes[parentID].Children = append(fd.nodes[parentID].Children, el.ID)
 			}
@@ -1238,7 +1238,7 @@ func TestFakeDOMKeyedProperty(t *testing.T) {
 		fd2 := newFakeDOM()
 		fd2.nodes[parentID] = &fakeNode{ID: parentID, Tag: "div"}
 		for _, n := range newNodes {
-			if el, ok := n.(*core.ElementNode); ok {
+			if el, ok := n.(*engine.ElementNode); ok {
 				id := el.ID
 				if id == 0 {
 					id = r.AllocID()
@@ -1279,22 +1279,22 @@ func pickPerm(seed int64, pool, count int) []int {
 }
 
 func TestDuplicateKeysLoggedNotPanic(t *testing.T) {
-	old := []core.Node{
+	old := []engine.Node{
 		makeKeyedSpan("dup", "first"),
 	}
-	new := []core.Node{
+	new := []engine.Node{
 		makeKeyedSpan("dup", "first"),
 		makeKeyedSpan("dup", "second"),
 	}
 
 	r := New()
-	renderFx(r, &core.ElementNode{Tag: "div", Children: old})
-	var muts []core.Mutation
+	renderFx(r, &engine.ElementNode{Tag: "div", Children: old})
+	var muts []engine.Mutation
 	r.diffChildren(1, old, new, 0, &muts)
 
 	createCount := 0
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			createCount++
 		}
 	}
@@ -1306,24 +1306,24 @@ func TestDuplicateKeysLoggedNotPanic(t *testing.T) {
 // Shrinking an unkeyed list must emit exactly one RemoveNode per removed
 // subtree (regression: surplus children were removed twice).
 func TestPositionalShrinkRemovesOnce(t *testing.T) {
-	old := []core.Node{
-		&core.ElementNode{Tag: "li", Children: []core.Node{&core.TextNode{Value: "a"}}},
-		&core.ElementNode{Tag: "li", Children: []core.Node{&core.TextNode{Value: "b"}}},
-		&core.ElementNode{Tag: "li", Children: []core.Node{&core.TextNode{Value: "c"}}},
+	old := []engine.Node{
+		&engine.ElementNode{Tag: "li", Children: []engine.Node{&engine.TextNode{Value: "a"}}},
+		&engine.ElementNode{Tag: "li", Children: []engine.Node{&engine.TextNode{Value: "b"}}},
+		&engine.ElementNode{Tag: "li", Children: []engine.Node{&engine.TextNode{Value: "c"}}},
 	}
 	r := New()
-	parent := &core.ElementNode{Tag: "ul", Children: old}
+	parent := &engine.ElementNode{Tag: "ul", Children: old}
 	renderFx(r, parent)
 
-	newKids := []core.Node{
-		&core.ElementNode{Tag: "li", Children: []core.Node{&core.TextNode{Value: "a"}}},
+	newKids := []engine.Node{
+		&engine.ElementNode{Tag: "li", Children: []engine.Node{&engine.TextNode{Value: "a"}}},
 	}
-	var muts []core.Mutation
+	var muts []engine.Mutation
 	r.diffChildren(parent.ID, old, newKids, 0, &muts)
 
 	removes := map[int]int{}
 	for _, m := range muts {
-		if m.Type == core.MutRemoveNode {
+		if m.Type == engine.MutRemoveNode {
 			removes[m.NodeID]++
 		}
 	}
@@ -1340,22 +1340,22 @@ func TestPositionalShrinkRemovesOnce(t *testing.T) {
 // behavior where every scope re-render tore down and re-ran all nested
 // components.
 func TestComponentPreservedAcrossScopeReRender(t *testing.T) {
-	other := core.NewSignal(0)
+	other := engine.NewSignal(0)
 	setups, effectRuns, cleanups := 0, 0, 0
 
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{other},
-		Render: func() core.Node {
-			return &core.ElementNode{Tag: "div", Children: []core.Node{
-				core.Component("Stable", func() core.Node {
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{other},
+		Render: func() engine.Node {
+			return &engine.ElementNode{Tag: "div", Children: []engine.Node{
+				engine.Component("Stable", func() engine.Node {
 					setups++
 					hooks.OnMount(func() func() {
 						effectRuns++
 						return func() { cleanups++ }
 					})
-					return &core.ElementNode{Tag: "span"}
+					return &engine.ElementNode{Tag: "span"}
 				}),
-				&core.TextNode{Value: fmt.Sprintf("%d", other.Get())},
+				&engine.TextNode{Value: fmt.Sprintf("%d", other.Get())},
 			}}
 		},
 	}
@@ -1382,20 +1382,20 @@ func TestComponentPreservedAcrossScopeReRender(t *testing.T) {
 // Component added to / removed from a scope mounts (setup once) / unmounts
 // (cleanup once); re-showing mounts a fresh instance.
 func TestComponentMountUnmountInScope(t *testing.T) {
-	shown := core.NewSignal(true)
+	shown := engine.NewSignal(true)
 	setups, cleanups := 0, 0
 
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{shown},
-		Render: func() core.Node {
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{shown},
+		Render: func() engine.Node {
 			if shown.Get() {
-				return core.Component("C", func() core.Node {
+				return engine.Component("C", func() engine.Node {
 					setups++
 					hooks.OnMount(func() func() { return func() { cleanups++ } })
-					return &core.ElementNode{Tag: "p"}
+					return &engine.ElementNode{Tag: "p"}
 				})
 			}
-			return &core.FragmentNode{}
+			return &engine.FragmentNode{}
 		},
 	}
 
@@ -1422,24 +1422,24 @@ func TestComponentMountUnmountInScope(t *testing.T) {
 // its rows to that element — on initial render and on later inserts — not to
 // the root. Regression for fragments orphaning / attaching to node 0.
 func TestFragmentListAttachesToParent(t *testing.T) {
-	order := core.NewSignal([]int{1, 2})
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{order},
-		Render: func() core.Node {
-			var kids []core.Node
+	order := engine.NewSignal([]int{1, 2})
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{order},
+		Render: func() engine.Node {
+			var kids []engine.Node
 			for _, id := range order.Get() {
-				kids = append(kids, &core.ElementNode{Tag: "li", Key: id})
+				kids = append(kids, &engine.ElementNode{Tag: "li", Key: id})
 			}
-			return &core.FragmentNode{Children: kids}
+			return &engine.FragmentNode{Children: kids}
 		},
 	}
-	ul := &core.ElementNode{Tag: "ul", Children: []core.Node{scope}}
+	ul := &engine.ElementNode{Tag: "ul", Children: []engine.Node{scope}}
 	r := New()
 	initMuts, _ := renderFx(r, ul)
 
 	appended := 0
 	for _, m := range initMuts {
-		if m.Type == core.MutAppendChild && m.NodeID == ul.ID {
+		if m.Type == engine.MutAppendChild && m.NodeID == ul.ID {
 			appended++
 		}
 	}
@@ -1451,10 +1451,10 @@ func TestFragmentListAttachesToParent(t *testing.T) {
 	muts := flushFx(r)
 	insertedUnderUl := false
 	for _, m := range muts {
-		if m.Type == core.MutInsertBefore && m.NodeID == ul.ID {
+		if m.Type == engine.MutInsertBefore && m.NodeID == ul.ID {
 			insertedUnderUl = true
 		}
-		if (m.Type == core.MutInsertBefore || m.Type == core.MutAppendChild) && m.NodeID == 0 {
+		if (m.Type == engine.MutInsertBefore || m.Type == engine.MutAppendChild) && m.NodeID == 0 {
 			t.Fatalf("list row wrongly placed under root: %+v", m)
 		}
 	}
@@ -1467,34 +1467,34 @@ func TestFragmentListAttachesToParent(t *testing.T) {
 // effects run once, output DOM reused) and reorder within the real parent —
 // the whole point of keyed matching for component rows.
 func TestKeyedComponentListReorderPreservesIdentity(t *testing.T) {
-	order := core.NewSignal([]int{1, 2, 3})
+	order := engine.NewSignal([]int{1, 2, 3})
 	setups := map[int]int{}
 	cleanups := map[int]int{}
 
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{order},
-		Render: func() core.Node {
-			var kids []core.Node
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{order},
+		Render: func() engine.Node {
+			var kids []engine.Node
 			for _, id := range order.Get() {
 				id := id
-				c := core.Component("Row", func() core.Node {
+				c := engine.Component("Row", func() engine.Node {
 					setups[id]++
 					hooks.OnMount(func() func() { return func() { cleanups[id]++ } })
-					return &core.ElementNode{Tag: "li"}
+					return &engine.ElementNode{Tag: "li"}
 				})
 				c.Key = id
 				kids = append(kids, c)
 			}
-			return &core.FragmentNode{Children: kids}
+			return &engine.FragmentNode{Children: kids}
 		},
 	}
-	ul := &core.ElementNode{Tag: "ul", Children: []core.Node{scope}}
+	ul := &engine.ElementNode{Tag: "ul", Children: []engine.Node{scope}}
 	r := New()
 	initMuts, _ := renderFx(r, ul)
 
 	outID := map[int]int{}
-	for _, n := range scope.Prev.(*core.FragmentNode).Children {
-		c := n.(*core.ComponentNode)
+	for _, n := range scope.Prev.(*engine.FragmentNode).Children {
+		c := n.(*engine.ComponentNode)
 		outID[c.Key.(int)] = firstRoot(c.Prev)
 	}
 	for id := 1; id <= 3; id++ {
@@ -1504,7 +1504,7 @@ func TestKeyedComponentListReorderPreservesIdentity(t *testing.T) {
 	}
 	appended := map[int]bool{}
 	for _, m := range initMuts {
-		if m.Type == core.MutAppendChild && m.NodeID == ul.ID {
+		if m.Type == engine.MutAppendChild && m.NodeID == ul.ID {
 			appended[m.ChildID] = true
 		}
 	}
@@ -1526,20 +1526,20 @@ func TestKeyedComponentListReorderPreservesIdentity(t *testing.T) {
 		}
 	}
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			t.Fatalf("reorder created a node (should reuse all): %+v", m)
 		}
 	}
 	// Identity preserved: each key still maps to its original output node.
-	for _, n := range scope.Prev.(*core.FragmentNode).Children {
-		c := n.(*core.ComponentNode)
+	for _, n := range scope.Prev.(*engine.FragmentNode).Children {
+		c := n.(*engine.ComponentNode)
 		if got := firstRoot(c.Prev); got != outID[c.Key.(int)] {
 			t.Fatalf("component %v output changed %d -> %d (identity lost)", c.Key, outID[c.Key.(int)], got)
 		}
 	}
 	reorderedUnderUl := false
 	for _, m := range muts {
-		if m.Type == core.MutInsertBefore && m.NodeID == ul.ID {
+		if m.Type == engine.MutInsertBefore && m.NodeID == ul.ID {
 			reorderedUnderUl = true
 		}
 	}
@@ -1555,19 +1555,19 @@ func TestKeyedComponentListReorderPreservesIdentity(t *testing.T) {
 // once. h/flow.go once documented the opposite as a limitation — this test
 // exists so that claim can't quietly become true again.
 func TestForRowComponentStateSurvivesListChanges(t *testing.T) {
-	items := core.NewSignal([]int{1, 2, 3})
+	items := engine.NewSignal([]int{1, 2, 3})
 	setups := map[int]int{}
 	cleanups := map[int]int{}
-	counts := map[int]*core.Signal[int]{}
+	counts := map[int]*engine.Signal[int]{}
 
-	tree := &core.ElementNode{Tag: "ul", Children: []core.Node{
-		h.For(items, func(i int) int { return i }, func(i int) core.Node {
-			return core.Component("Row", func() core.Node {
+	tree := &engine.ElementNode{Tag: "ul", Children: []engine.Node{
+		h.For(items, func(i int) int { return i }, func(i int) engine.Node {
+			return engine.Component("Row", func() engine.Node {
 				setups[i]++
 				count, _ := hooks.UseState(0)
 				counts[i] = count
 				hooks.OnMount(func() func() { return func() { cleanups[i]++ } })
-				return &core.ElementNode{Tag: "li"}
+				return &engine.ElementNode{Tag: "li"}
 			})
 		}),
 	}}
@@ -1611,19 +1611,19 @@ func TestForRowComponentStateSurvivesListChanges(t *testing.T) {
 // state across list changes too — the case that pushed app authors to hoist row
 // state out of For.
 func TestForRowInnerScopeStateSurvivesListChanges(t *testing.T) {
-	items := core.NewSignal([]int{1, 2})
+	items := engine.NewSignal([]int{1, 2})
 	setups := map[int]int{}
-	open := map[int]*core.Signal[bool]{}
+	open := map[int]*engine.Signal[bool]{}
 
-	tree := &core.ElementNode{Tag: "ul", Children: []core.Node{
-		h.For(items, func(i int) int { return i }, func(i int) core.Node {
-			return core.Component("Row", func() core.Node {
+	tree := &engine.ElementNode{Tag: "ul", Children: []engine.Node{
+		h.For(items, func(i int) int { return i }, func(i int) engine.Node {
+			return engine.Component("Row", func() engine.Node {
 				setups[i]++
 				expanded, _ := hooks.UseState(false)
 				open[i] = expanded
-				return &core.ElementNode{Tag: "li", Children: []core.Node{
-					h.Show(expanded, func() core.Node {
-						return &core.ElementNode{Tag: "p"}
+				return &engine.ElementNode{Tag: "li", Children: []engine.Node{
+					h.Show(expanded, func() engine.Node {
+						return &engine.ElementNode{Tag: "p"}
 					}),
 				}}
 			})
@@ -1648,17 +1648,17 @@ func TestForRowInnerScopeStateSurvivesListChanges(t *testing.T) {
 // A component nested inside a keyed element row (rather than being the row
 // root) is preserved by the row's reuse.
 func TestNestedComponentInKeyedRowPreserved(t *testing.T) {
-	items := core.NewSignal([]int{1, 2, 3})
+	items := engine.NewSignal([]int{1, 2, 3})
 	setups := map[int]int{}
 	cleanups := map[int]int{}
 
-	tree := &core.ElementNode{Tag: "ul", Children: []core.Node{
-		h.For(items, func(i int) int { return i }, func(i int) core.Node {
-			return &core.ElementNode{Tag: "li", Children: []core.Node{
-				core.Component("Inner", func() core.Node {
+	tree := &engine.ElementNode{Tag: "ul", Children: []engine.Node{
+		h.For(items, func(i int) int { return i }, func(i int) engine.Node {
+			return &engine.ElementNode{Tag: "li", Children: []engine.Node{
+				engine.Component("Inner", func() engine.Node {
 					setups[i]++
 					hooks.OnMount(func() func() { return func() { cleanups[i]++ } })
-					return &core.ElementNode{Tag: "span"}
+					return &engine.ElementNode{Tag: "span"}
 				}),
 			}}
 		}),
@@ -1684,14 +1684,14 @@ func TestNestedComponentInKeyedRowPreserved(t *testing.T) {
 // Multiple signal writes in one frame must produce a single scope re-render,
 // not one per write (dirty-scope batching).
 func TestSchedulerBatchesScopeReRenders(t *testing.T) {
-	a := core.NewSignal(0)
-	b := core.NewSignal(0)
+	a := engine.NewSignal(0)
+	b := engine.NewSignal(0)
 	renders := 0
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{a, b},
-		Render: func() core.Node {
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{a, b},
+		Render: func() engine.Node {
 			renders++
-			return &core.ElementNode{Tag: "div", Attrs: []core.Attr{
+			return &engine.ElementNode{Tag: "div", Attrs: []engine.Attr{
 				{Name: "data-v", Value: fmt.Sprintf("%d-%d", a.Get(), b.Get())},
 			}}
 		},
@@ -1716,7 +1716,7 @@ func TestSchedulerBatchesScopeReRenders(t *testing.T) {
 	// And the single write reflects the final state, coalesced.
 	setV := 0
 	for _, m := range muts {
-		if m.Type == core.MutSetAttribute && m.Key == "data-v" {
+		if m.Type == engine.MutSetAttribute && m.Key == "data-v" {
 			setV++
 			if m.Val() != "2-5" {
 				t.Fatalf("data-v should reflect final state 2-5, got %v", m.Val())
@@ -1731,29 +1731,29 @@ func TestSchedulerBatchesScopeReRenders(t *testing.T) {
 // A parent scope that re-renders and removes a dirty child in the same frame
 // must cancel the child's pending re-render (no re-render of a removed subtree).
 func TestParentReRenderCancelsDirtyChild(t *testing.T) {
-	show := core.NewSignal(true)
-	inner := core.NewSignal(0)
+	show := engine.NewSignal(true)
+	inner := engine.NewSignal(0)
 	childRenders := 0
 
-	childScope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{inner},
-		Render: func() core.Node {
+	childScope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{inner},
+		Render: func() engine.Node {
 			childRenders++
-			return &core.ElementNode{Tag: "span", Attrs: []core.Attr{
+			return &engine.ElementNode{Tag: "span", Attrs: []engine.Attr{
 				{Name: "v", Value: fmt.Sprintf("%d", inner.Get())},
 			}}
 		},
 	}
-	parent := &core.ScopeNode{
-		Deps: []core.SignalAccessor{show},
-		Render: func() core.Node {
+	parent := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{show},
+		Render: func() engine.Node {
 			if show.Get() {
-				return &core.ElementNode{Tag: "div", Children: []core.Node{childScope}}
+				return &engine.ElementNode{Tag: "div", Children: []engine.Node{childScope}}
 			}
-			return &core.ElementNode{Tag: "p"}
+			return &engine.ElementNode{Tag: "p"}
 		},
 	}
-	root := &core.ElementNode{Tag: "main", Children: []core.Node{parent}}
+	root := &engine.ElementNode{Tag: "main", Children: []engine.Node{parent}}
 	r := New()
 	renderFx(r, root)
 	if childRenders != 1 {
@@ -1773,24 +1773,24 @@ func TestParentReRenderCancelsDirtyChild(t *testing.T) {
 func TestSVGNamespacePropagation(t *testing.T) {
 	// <section><svg><g><path/></g></svg><div/></section>: the svg and its
 	// descendants carry the SVG namespace on CreateElement; the div does not.
-	tree := &core.ElementNode{Tag: "section", Children: []core.Node{
-		&core.ElementNode{Tag: "svg", Namespace: core.SVGNamespace, Children: []core.Node{
-			&core.ElementNode{Tag: "g", Children: []core.Node{
-				&core.ElementNode{Tag: "path"},
+	tree := &engine.ElementNode{Tag: "section", Children: []engine.Node{
+		&engine.ElementNode{Tag: "svg", Namespace: engine.SVGNamespace, Children: []engine.Node{
+			&engine.ElementNode{Tag: "g", Children: []engine.Node{
+				&engine.ElementNode{Tag: "path"},
 			}},
 		}},
-		&core.ElementNode{Tag: "div"},
+		&engine.ElementNode{Tag: "div"},
 	}}
 
 	muts, _ := New().Render(tree)
 	ns := map[string]string{}
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement {
+		if m.Type == engine.MutCreateElement {
 			ns[m.Val().(string)] = m.NS
 		}
 	}
 	for _, tag := range []string{"svg", "g", "path"} {
-		if ns[tag] != core.SVGNamespace {
+		if ns[tag] != engine.SVGNamespace {
 			t.Errorf("<%s> should carry SVG namespace, got %q", tag, ns[tag])
 		}
 	}
@@ -1800,8 +1800,8 @@ func TestSVGNamespacePropagation(t *testing.T) {
 }
 
 func TestRefIDSetOnRender(t *testing.T) {
-	ref := &core.Ref{}
-	el := &core.ElementNode{Tag: "input", Ref: ref}
+	ref := &engine.Ref{}
+	el := &engine.ElementNode{Tag: "input", Ref: ref}
 	New().Render(el)
 	if ref.ID == 0 || ref.ID != el.ID {
 		t.Fatalf("ref.ID=%d should equal rendered el.ID=%d", ref.ID, el.ID)
@@ -1809,20 +1809,20 @@ func TestRefIDSetOnRender(t *testing.T) {
 }
 
 func TestPortalEmitsPortalAppend(t *testing.T) {
-	portal := &core.PortalNode{Target: "#modal", Children: []core.Node{
-		&core.ElementNode{Tag: "span", Children: []core.Node{&core.TextNode{Value: "hi"}}},
+	portal := &engine.PortalNode{Target: "#modal", Children: []engine.Node{
+		&engine.ElementNode{Tag: "span", Children: []engine.Node{&engine.TextNode{Value: "hi"}}},
 	}}
 	muts, _ := New().Render(portal)
 	var appended []int
 	creates := 0
 	for _, m := range muts {
 		switch m.Type {
-		case core.MutPortalAppend:
+		case engine.MutPortalAppend:
 			appended = append(appended, m.ChildID)
 			if m.Val() != "#modal" {
 				t.Fatalf("portal target=%v, want #modal", m.Val())
 			}
-		case core.MutCreateElement:
+		case engine.MutCreateElement:
 			creates++
 		}
 	}
@@ -1836,8 +1836,8 @@ func TestPortalEmitsPortalAppend(t *testing.T) {
 }
 
 func TestPortalRendersFreshDuringHydration(t *testing.T) {
-	portal := &core.PortalNode{Target: "#modal", Children: []core.Node{
-		&core.ElementNode{Tag: "div"},
+	portal := &engine.PortalNode{Target: "#modal", Children: []engine.Node{
+		&engine.ElementNode{Tag: "div"},
 	}}
 	r := New()
 	r.SetHydrating(true)
@@ -1845,9 +1845,9 @@ func TestPortalRendersFreshDuringHydration(t *testing.T) {
 	sawCreate, sawHydrate := false, false
 	for _, m := range muts {
 		switch m.Type {
-		case core.MutCreateElement:
+		case engine.MutCreateElement:
 			sawCreate = true
-		case core.MutHydrate:
+		case engine.MutHydrate:
 			sawHydrate = true
 		}
 	}
@@ -1860,11 +1860,11 @@ func TestPortalRendersFreshDuringHydration(t *testing.T) {
 }
 
 func TestErrorBoundaryCatchesInitialPanic(t *testing.T) {
-	b := &core.ErrorBoundaryNode{
-		Fallback: func(err any) core.Node {
-			return &core.ElementNode{Tag: "p", Children: []core.Node{&core.TextNode{Value: "fallback"}}}
+	b := &engine.ErrorBoundaryNode{
+		Fallback: func(err any) engine.Node {
+			return &engine.ElementNode{Tag: "p", Children: []engine.Node{&engine.TextNode{Value: "fallback"}}}
 		},
-		Child: core.Component("Boom", func() core.Node { panic("boom") }),
+		Child: engine.Component("Boom", func() engine.Node { panic("boom") }),
 	}
 	muts, id := New().Render(b) // must not panic
 	if id == 0 {
@@ -1872,7 +1872,7 @@ func TestErrorBoundaryCatchesInitialPanic(t *testing.T) {
 	}
 	found := false
 	for _, m := range muts {
-		if m.Type == core.MutSetProperty && m.Key == "textContent" && m.Val() == "fallback" {
+		if m.Type == engine.MutSetProperty && m.Key == "textContent" && m.Val() == "fallback" {
 			found = true
 		}
 	}
@@ -1882,19 +1882,19 @@ func TestErrorBoundaryCatchesInitialPanic(t *testing.T) {
 }
 
 func TestErrorBoundaryPassesThroughWhenOK(t *testing.T) {
-	b := &core.ErrorBoundaryNode{
-		Fallback: func(err any) core.Node { return &core.ElementNode{Tag: "p"} },
-		Child:    &core.ElementNode{Tag: "span", Children: []core.Node{&core.TextNode{Value: "ok"}}},
+	b := &engine.ErrorBoundaryNode{
+		Fallback: func(err any) engine.Node { return &engine.ElementNode{Tag: "p"} },
+		Child:    &engine.ElementNode{Tag: "span", Children: []engine.Node{&engine.TextNode{Value: "ok"}}},
 	}
 	muts, _ := New().Render(b)
 	for _, m := range muts {
-		if m.Type == core.MutCreateElement && m.Val() == "p" {
+		if m.Type == engine.MutCreateElement && m.Val() == "p" {
 			t.Fatal("fallback rendered despite no panic")
 		}
 	}
 	ok := false
 	for _, m := range muts {
-		if m.Type == core.MutSetProperty && m.Val() == "ok" {
+		if m.Type == engine.MutSetProperty && m.Val() == "ok" {
 			ok = true
 		}
 	}
@@ -1904,14 +1904,14 @@ func TestErrorBoundaryPassesThroughWhenOK(t *testing.T) {
 }
 
 func TestReRenderPanicIsContained(t *testing.T) {
-	trigger := core.NewSignal(false)
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{trigger},
-		Render: func() core.Node {
+	trigger := engine.NewSignal(false)
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{trigger},
+		Render: func() engine.Node {
 			if trigger.Get() {
 				panic("re-render boom")
 			}
-			return &core.ElementNode{Tag: "div"}
+			return &engine.ElementNode{Tag: "div"}
 		},
 	}
 	r := New()
@@ -1928,11 +1928,11 @@ func TestReRenderPanicIsContained(t *testing.T) {
 // #161 (FuzzDiffer): a re-render that reuses an element but drops a binding
 // clears what the binding set, unless the new render sets it another way.
 func TestDiffClearsDroppedBindings(t *testing.T) {
-	v := core.NewSignal(0)
-	cls, on := core.NewSignal("b0"), core.NewSignal(true)
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{v},
-		Render: func() core.Node {
+	v := engine.NewSignal(0)
+	cls, on := engine.NewSignal("b0"), engine.NewSignal(true)
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{v},
+		Render: func() engine.Node {
 			switch v.Get() {
 			case 0:
 				return h.Span(h.ClassS(cls), h.CheckedS(on))
@@ -1945,21 +1945,21 @@ func TestDiffClearsDroppedBindings(t *testing.T) {
 	r := New()
 	renderFx(r, scope)
 	v.Set(1)
-	got := map[string]core.Mutation{}
+	got := map[string]engine.Mutation{}
 	for _, m := range flushFx(r) {
 		got[m.Key] = m
 	}
-	if m := got["class"]; m.Type != core.MutRemoveAttribute {
+	if m := got["class"]; m.Type != engine.MutRemoveAttribute {
 		t.Fatalf("the bound class wasn't removed: %+v", got)
 	}
-	if m := got["checked"]; m.Type != core.MutSetProperty || m.Value != false {
+	if m := got["checked"]; m.Type != engine.MutSetProperty || m.Value != false {
 		t.Fatalf("the bound checked property wasn't reset: %+v", got)
 	}
 	v.Set(0)
 	flushFx(r)
 	v.Set(2) // bound class → static class: set, not removed
 	for _, m := range flushFx(r) {
-		if m.Key == "class" && m.Type == core.MutRemoveAttribute {
+		if m.Key == "class" && m.Type == engine.MutRemoveAttribute {
 			t.Fatal("a static class replacing a bound one was removed")
 		}
 	}
@@ -1968,13 +1968,13 @@ func TestDiffClearsDroppedBindings(t *testing.T) {
 // A dropped targeted binding must clear only what it set: a toggled class
 // stays a classList.toggle, and a single CSS property is cleared by name.
 func TestDiffClearsDroppedTargetedBindings(t *testing.T) {
-	v := core.NewSignal(0)
-	on := core.NewSignal(true)
-	scope := &core.ScopeNode{
-		Deps: []core.SignalAccessor{v},
-		Render: func() core.Node {
+	v := engine.NewSignal(0)
+	on := engine.NewSignal(true)
+	scope := &engine.ScopeNode{
+		Deps: []engine.SignalAccessor{v},
+		Render: func() engine.Node {
 			if v.Get() == 0 {
-				return h.Span(h.Class("kept"), h.ClassIf("gone", on), h.StylePx("top", core.NewSignal(4.0)))
+				return h.Span(h.Class("kept"), h.ClassIf("gone", on), h.StylePx("top", engine.NewSignal(4.0)))
 			}
 			return h.Span(h.Class("kept"))
 		},
@@ -1984,13 +1984,13 @@ func TestDiffClearsDroppedTargetedBindings(t *testing.T) {
 	v.Set(1)
 	var classCleared, styleCleared bool
 	for _, m := range flushFx(r) {
-		if m.Type == core.MutToggleClass && m.Key == "gone" && m.Value == false {
+		if m.Type == engine.MutToggleClass && m.Key == "gone" && m.Value == false {
 			classCleared = true
 		}
-		if m.Type == core.MutSetStyle && m.Key == "top" && m.Value == "" {
+		if m.Type == engine.MutSetStyle && m.Key == "top" && m.Value == "" {
 			styleCleared = true
 		}
-		if m.Type == core.MutRemoveAttribute && m.Key == "class" {
+		if m.Type == engine.MutRemoveAttribute && m.Key == "class" {
 			t.Fatal("dropping a targeted binding removed the whole class attribute")
 		}
 	}

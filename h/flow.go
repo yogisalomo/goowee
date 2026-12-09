@@ -1,10 +1,12 @@
 package h
 
 import (
+	"reflect"
+
 	"github.com/yogisalomo/goowee/core"
 	"github.com/yogisalomo/goowee/hooks"
+	"github.com/yogisalomo/goowee/internal/engine"
 	"github.com/yogisalomo/goowee/internal/runtime"
-	"reflect"
 )
 
 // Show renders then() while cond is true and nothing otherwise. It
@@ -80,7 +82,7 @@ func For[T any, K comparable](items *core.Signal[[]T], key func(T) K, render fun
 				// matches the extra row as unkeyed.
 				n := render(x)
 				var dupKey any = k
-				if c, ok := n.(*core.ComponentNode); ok && !c.HasProps() && comparableValue(x) {
+				if c, ok := n.(*engine.ComponentNode); ok && !c.HasProps() && comparableValue(x) {
 					dupKey = itemKey{k, any(x)} // as below: remount when the item changes
 				}
 				core.SetKey(n, dupKey)
@@ -97,12 +99,12 @@ func For[T any, K comparable](items *core.Signal[[]T], key func(T) K, render fun
 			gen := 0
 			if prev != nil {
 				gen = prev.gen
-				if c, ok := n.(*core.ComponentNode); ok && !c.HasProps() {
+				if c, ok := n.(*engine.ComponentNode); ok && !c.HasProps() {
 					gen++
 				}
 			}
 			var rowKey any = k
-			if c, ok := n.(*core.ComponentNode); ok && !c.HasProps() && comparableValue(x) {
+			if c, ok := n.(*engine.ComponentNode); ok && !c.HasProps() && comparableValue(x) {
 				// A plain component row captures its item at mount, so it
 				// must remount when the item changes. Keying it by the item
 				// too does that even for a For built afresh (inside a parent
@@ -116,7 +118,7 @@ func For[T any, K comparable](items *core.Signal[[]T], key func(T) K, render fun
 			children = append(children, n)
 		}
 		rows = next
-		return &core.FragmentNode{Children: children}
+		return &engine.FragmentNode{Children: children}
 	}, items)
 }
 
@@ -129,12 +131,12 @@ type remountKey[K comparable] struct {
 
 func orEmpty(fn func() core.Node) core.Node {
 	if fn == nil {
-		return &core.FragmentNode{}
+		return &engine.FragmentNode{}
 	}
 	if n := fn(); n != nil {
 		return n
 	}
-	return &core.FragmentNode{}
+	return &engine.FragmentNode{}
 }
 
 // itemKey keys a plain component row by its key and its item.
@@ -167,21 +169,21 @@ const (
 
 func keyBranch(n core.Node, branch any) core.Node {
 	switch v := n.(type) {
-	case *core.ElementNode:
+	case *engine.ElementNode:
 		if v != nil {
 			v.Key = branchKey{branch, v.Key}
 		}
-	case *core.ComponentNode:
+	case *engine.ComponentNode:
 		if v != nil {
 			v.Key = branchKey{branch, v.Key}
 		}
-	case *core.FragmentNode:
+	case *engine.FragmentNode:
 		if v != nil {
 			for i, c := range v.Children {
 				v.Children[i] = keyBranch(c, branch)
 			}
 		}
-	case *core.ScopeNode, *core.PortalNode, *core.ErrorBoundaryNode:
+	case *engine.ScopeNode, *engine.PortalNode, *engine.ErrorBoundaryNode:
 		// These have no key: wrap them in a component that does, so another
 		// branch's scope (a For, say), portal or boundary isn't adopted in
 		// their place. Within one branch the wrapper is kept, and the content

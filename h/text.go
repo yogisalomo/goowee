@@ -2,13 +2,15 @@ package h
 
 import (
 	"fmt"
+
 	"github.com/yogisalomo/goowee/core"
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
-func Text(s string) *core.TextNode { return &core.TextNode{Value: s} }
+func Text(s string) core.Node { return &engine.TextNode{Value: s} }
 
-func TextS(sig core.SignalAccessor) *core.TextNode {
-	return &core.TextNode{Value: sig}
+func TextS(sig core.SignalAccessor) core.Node {
+	return &engine.TextNode{Value: sig}
 }
 
 // Textf formats text like fmt.Sprintf. Any argument implementing
@@ -31,12 +33,12 @@ func Textf(format string, args ...any) core.Node {
 		}
 	}
 	if len(deps) == 0 {
-		return &core.TextNode{Value: fmt.Sprintf(format, resolveArgs(args)...)}
+		return &engine.TextNode{Value: fmt.Sprintf(format, resolveArgs(args)...)}
 	}
 	compute := func() string {
 		return fmt.Sprintf(format, resolveArgs(args)...)
 	}
-	return &core.TextNode{Value: core.Computed(deps, compute)}
+	return &engine.TextNode{Value: core.Computed(deps, compute)}
 }
 
 func resolveArgs(args []any) []any {

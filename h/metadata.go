@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/yogisalomo/goowee/core"
+
+	"github.com/yogisalomo/goowee/internal/engine"
 )
 
 // Metadata declares page-level head metadata. Place it anywhere in a component
@@ -19,15 +21,15 @@ import (
 //	)
 //
 // See docs/devtools.md for the LLM-specific helpers.
-func Metadata(children ...core.Node) *core.MetadataNode {
-	return &core.MetadataNode{Children: children}
+func Metadata(children ...core.Node) core.Node {
+	return &engine.MetadataNode{Children: children}
 }
 
 // Title declares the document title (<title>). On the client it replaces the
 // page's own <title> (the HTML shell's, or the server-rendered one). With more
 // than one Title mounted, the first in the tree is the document's title, as in
 // the server-rendered head: set it in one place, typically the root layout.
-func Title(text string) *core.ElementNode { return El("title", Text(text)) }
+func Title(text string) core.Node { return El("title", Text(text)) }
 
 // TitleS is a document title that follows sig, e.g. an unread count:
 //
@@ -41,31 +43,31 @@ func Title(text string) *core.ElementNode { return El("title", Text(text)) }
 //
 // The server renders its current value. For a per-page title, drive one
 // TitleS at the root from a signal the pages set.
-func TitleS(sig core.SignalAccessor) *core.ElementNode { return El("title", TextS(sig)) }
+func TitleS(sig core.SignalAccessor) core.Node { return El("title", TextS(sig)) }
 
 // Meta adds a <meta> tag. Pass attribute items like Name(), Content(), etc.
-func Meta(items ...core.Item) *core.ElementNode { return El("meta", items...) }
+func Meta(items ...core.Item) core.Node { return El("meta", items...) }
 
 // Link adds a <link> tag (e.g. stylesheet, canonical, preload).
-func Link(items ...core.Item) *core.ElementNode { return El("link", items...) }
+func Link(items ...core.Item) core.Node { return El("link", items...) }
 
 // Script adds a <script> tag (e.g. JSON-LD structured data).
-func Script(items ...core.Item) *core.ElementNode { return El("script", items...) }
+func Script(items ...core.Item) core.Node { return El("script", items...) }
 
 // StyleEl adds an inline <style> tag. Named StyleEl to avoid collision with
 // the Style attribute helper (which sets the element-level CSS style attr).
-func StyleEl(items ...core.Item) *core.ElementNode { return El("style", items...) }
+func StyleEl(items ...core.Item) core.Node { return El("style", items...) }
 
 // NoScript adds a <noscript> tag.
-func NoScript(items ...core.Item) *core.ElementNode { return El("noscript", items...) }
+func NoScript(items ...core.Item) core.Node { return El("noscript", items...) }
 
 // Base adds a <base> tag.
-func Base(items ...core.Item) *core.ElementNode { return El("base", items...) }
+func Base(items ...core.Item) core.Node { return El("base", items...) }
 
 // JSONLD returns a <script type="application/ld+json"> tag with the JSON
 // encoding of data. Use for schema.org structured data and LLM metadata.
 // Panics if data cannot be marshalled (caught by ErrorBoundary at runtime).
-func JSONLD(data any) *core.ElementNode {
+func JSONLD(data any) core.Node {
 	b, err := json.Marshal(data)
 	if err != nil {
 		panic("metadata: json.Marshal: " + err.Error())
@@ -81,7 +83,7 @@ func JSONLD(data any) *core.ElementNode {
 // And a corresponding JSON-LD block. Use on every page so LLMs can quickly
 // determine whether the page is relevant to a user's query without parsing
 // the full DOM.
-func LLM(purpose, context string, keywords ...string) *core.ElementNode {
+func LLM(purpose, context string, keywords ...string) core.Node {
 	content := "purpose=" + purpose + ";context=" + context
 	for _, k := range keywords {
 		content += ";keywords=" + k
@@ -136,7 +138,7 @@ type PageMeta struct {
 //	        Keywords:    []string{"go", "wasm"},
 //	    }),
 //	)
-func Page(cfg PageMeta) *core.FragmentNode {
+func Page(cfg PageMeta) core.Node {
 	charset := cfg.Charset
 	if charset == "" {
 		charset = "utf-8"
