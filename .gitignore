@@ -8,6 +8,9 @@ examples/notes/static/
 bin/
 /counter
 /ssr-server
+# Binaries from go build ./cmd/goowee and go test -c
+/goowee
+*.test
 .DS_Store
 .vscode/
 .idea/
