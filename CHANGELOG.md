@@ -11,6 +11,38 @@ time. The public surface freezes under semver at v1.
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-14
+
+A minor release with one breaking change: `core` is now only the public API,
+and nodes are opaque. It can run the Go program in a Web Worker
+(`goowee.boot({worker: true})`), so garbage collection and long handlers no
+longer freeze the page. It also animates nodes entering and leaving, makes
+router navigation behave like the browser's (scroll, focus and an announced
+title), and grows `VirtualList`, the form bindings and the event data.
+Hydration claims the server's nodes by position, so server HTML carries no
+ids and the tutorial's pages are 25-32% smaller gzipped. Mounting allocates a
+quarter as much, and TinyGo builds no longer allocate per signal
+notification.
+
+Upgrading from 0.4.0:
+- **`core` is only the public API.** Nodes are `core.Node` values: `h`'s
+  constructors, `router`'s links and routes and `core.Component` no longer
+  return pointers to node structs, and `Node` has no `String` method. Code
+  that only passes nodes on compiles unchanged. `core.KeyIs`,
+  `core.PlainClick` and `core.CarriesFiles` moved to `h`. The full list is
+  under Changed.
+- **Serve the matching runtime.** `ProtocolVersion` is 2: server HTML no
+  longer carries node ids, and a binary from this release won't hydrate
+  against an older `goowee.js`. `ssr.Handler` serves the matching one; for
+  static hosting copy it with `goowee assets`.
+- **Navigation scrolls and moves focus.** After a route change the page
+  scrolls to the top (or to a `#fragment`, or back to the saved position),
+  focus moves to the new page's `[data-route-focus]`, `h1` or `main`, and its
+  title is announced. Turn any of these off with
+  `r.SetNavigationOptions`.
+- **`beforetoggle` and `loadstart` reach only their target**, as they don't
+  bubble in the browser.
+
 ### Added
 
 - Worker mode is documented (`docs/guides/worker.md`, ADR-034) and measured
@@ -1194,7 +1226,8 @@ surface at the first release rather than a diff.
 
 [0.1.0]: https://github.com/yogisalomo/goowee/releases/tag/v0.1.0
 
-[Unreleased]: https://github.com/yogisalomo/goowee/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/yogisalomo/goowee/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/yogisalomo/goowee/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yogisalomo/goowee/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yogisalomo/goowee/compare/v0.2.7...v0.3.0
 [0.2.7]: https://github.com/yogisalomo/goowee/compare/v0.2.6...v0.2.7

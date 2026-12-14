@@ -1,0 +1,105 @@
+# goowee v0.5.0 — go1.25.1, 2026-12-14
+goos: darwin
+goarch: arm64
+pkg: github.com/yogisalomo/goowee/core
+cpu: Apple M1
+BenchmarkSignalSetFanout-8   	  598234	      1969 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSignalSetFanout-8   	  611552	      1968 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSignalSetFanout-8   	  611122	      1967 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSignalSetFanout-8   	  611420	      2014 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSignalSetFanout-8   	  611314	      1965 ns/op	       0 B/op	       0 allocs/op
+BenchmarkSignalSetFanout-8   	  611464	      2001 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCoalesce-8          	    6793	    174510 ns/op	  409762 B/op	      10 allocs/op
+BenchmarkCoalesce-8          	    6816	    190086 ns/op	  409761 B/op	      10 allocs/op
+BenchmarkCoalesce-8          	    6955	    173656 ns/op	  409760 B/op	      10 allocs/op
+BenchmarkCoalesce-8          	    6856	    173962 ns/op	  409760 B/op	      10 allocs/op
+BenchmarkCoalesce-8          	    6980	    174828 ns/op	  409760 B/op	      10 allocs/op
+BenchmarkCoalesce-8          	    6711	    174375 ns/op	  409760 B/op	      10 allocs/op
+goos: darwin
+goarch: arm64
+pkg: github.com/yogisalomo/goowee/internal/dom
+cpu: Apple M1
+BenchmarkScopeReRenderList-8       	   10882	    106247 ns/op	  169413 B/op	    1236 allocs/op
+BenchmarkScopeReRenderList-8       	   10000	    107409 ns/op	  169413 B/op	    1236 allocs/op
+BenchmarkScopeReRenderList-8       	   10000	    108628 ns/op	  169414 B/op	    1236 allocs/op
+BenchmarkScopeReRenderList-8       	   10000	    107649 ns/op	  169413 B/op	    1236 allocs/op
+BenchmarkScopeReRenderList-8       	   10000	    112193 ns/op	  169413 B/op	    1236 allocs/op
+BenchmarkScopeReRenderList-8       	    9902	    109675 ns/op	  169416 B/op	    1236 allocs/op
+BenchmarkDeepTreeRender-8          	   17348	     68459 ns/op	  118376 B/op	     826 allocs/op
+BenchmarkDeepTreeRender-8          	   18060	     65943 ns/op	  118376 B/op	     826 allocs/op
+BenchmarkDeepTreeRender-8          	   17557	     65921 ns/op	  118376 B/op	     826 allocs/op
+BenchmarkDeepTreeRender-8          	   18253	     75207 ns/op	  118376 B/op	     826 allocs/op
+BenchmarkDeepTreeRender-8          	   18202	     65352 ns/op	  118376 B/op	     826 allocs/op
+BenchmarkDeepTreeRender-8          	   18212	     65561 ns/op	  118376 B/op	     826 allocs/op
+BenchmarkDiffTree-8                	   27384	     43899 ns/op	   99800 B/op	     713 allocs/op
+BenchmarkDiffTree-8                	   24948	     56562 ns/op	   99800 B/op	     713 allocs/op
+BenchmarkDiffTree-8                	   27156	     45174 ns/op	   99801 B/op	     713 allocs/op
+BenchmarkDiffTree-8                	   21759	     47305 ns/op	   99801 B/op	     713 allocs/op
+BenchmarkDiffTree-8                	   27376	     44186 ns/op	   99801 B/op	     713 allocs/op
+BenchmarkDiffTree-8                	   27034	     44089 ns/op	   99800 B/op	     713 allocs/op
+BenchmarkForAppendOne5k-8          	     882	   1454635 ns/op	  893790 B/op	      93 allocs/op
+BenchmarkForAppendOne5k-8          	     892	   1537181 ns/op	  893932 B/op	      93 allocs/op
+BenchmarkForAppendOne5k-8          	     898	   1451297 ns/op	  894025 B/op	      93 allocs/op
+BenchmarkForAppendOne5k-8          	     886	   1440085 ns/op	  893846 B/op	      93 allocs/op
+BenchmarkForAppendOne5k-8          	     888	   1454627 ns/op	  893876 B/op	      93 allocs/op
+BenchmarkForAppendOne5k-8          	     865	   1453745 ns/op	  893540 B/op	      93 allocs/op
+BenchmarkLayoutTickFrame-8         	    2894	    432108 ns/op	  560113 B/op	      12 allocs/op
+BenchmarkLayoutTickFrame-8         	    2857	    411457 ns/op	  560121 B/op	      12 allocs/op
+BenchmarkLayoutTickFrame-8         	    2940	    425397 ns/op	  560103 B/op	      12 allocs/op
+BenchmarkLayoutTickFrame-8         	    2882	    444268 ns/op	  560116 B/op	      12 allocs/op
+BenchmarkLayoutTickFrame-8         	    2566	    457023 ns/op	  560194 B/op	      12 allocs/op
+BenchmarkLayoutTickFrame-8         	    2919	    426344 ns/op	  560107 B/op	      12 allocs/op
+BenchmarkEncodeLayoutTick-8        	    1646	    639768 ns/op	 407.59 MB/s	  286720 B/op	       1 allocs/op
+BenchmarkEncodeLayoutTick-8        	    1868	    638549 ns/op	 408.37 MB/s	  286720 B/op	       1 allocs/op
+BenchmarkEncodeLayoutTick-8        	    1875	    659769 ns/op	 395.23 MB/s	  286720 B/op	       1 allocs/op
+BenchmarkEncodeLayoutTick-8        	    1875	    649513 ns/op	 401.47 MB/s	  286720 B/op	       1 allocs/op
+BenchmarkEncodeLayoutTick-8        	    1740	    649119 ns/op	 401.72 MB/s	  286720 B/op	       1 allocs/op
+BenchmarkEncodeLayoutTick-8        	    1882	    644260 ns/op	 404.75 MB/s	  286720 B/op	       1 allocs/op
+BenchmarkBatchEncodeLayoutTick-8   	    2286	    527562 ns/op	 130.50 MB/s	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeLayoutTick-8   	    2282	    541256 ns/op	 127.19 MB/s	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeLayoutTick-8   	    2271	    592333 ns/op	 116.23 MB/s	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeLayoutTick-8   	    2284	    526365 ns/op	 130.79 MB/s	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeLayoutTick-8   	    2281	    527105 ns/op	 130.61 MB/s	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeLayoutTick-8   	    2284	    528576 ns/op	 130.25 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncodeSmall-8             	 3498566	       342.5 ns/op	     528 B/op	       2 allocs/op
+BenchmarkEncodeSmall-8             	 3282955	       341.5 ns/op	     528 B/op	       2 allocs/op
+BenchmarkEncodeSmall-8             	 3506806	       346.3 ns/op	     528 B/op	       2 allocs/op
+BenchmarkEncodeSmall-8             	 3430225	       359.0 ns/op	     528 B/op	       2 allocs/op
+BenchmarkEncodeSmall-8             	 3525733	       345.7 ns/op	     528 B/op	       2 allocs/op
+BenchmarkEncodeSmall-8             	 3532100	       349.5 ns/op	     528 B/op	       2 allocs/op
+BenchmarkBatchEncodeSmall-8        	10847326	       111.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeSmall-8        	10732460	       121.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeSmall-8        	10805756	       110.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeSmall-8        	10832764	       129.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeSmall-8        	10841242	       110.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBatchEncodeSmall-8        	10822798	       111.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkMount1000Build-8          	    1482	    809858 ns/op	 1129551 B/op	   20813 allocs/op
+BenchmarkMount1000Build-8          	    1501	    833853 ns/op	 1129553 B/op	   20813 allocs/op
+BenchmarkMount1000Build-8          	    1442	    859857 ns/op	 1129552 B/op	   20813 allocs/op
+BenchmarkMount1000Build-8          	    1432	    893151 ns/op	 1129550 B/op	   20813 allocs/op
+BenchmarkMount1000Build-8          	    1453	    904110 ns/op	 1129555 B/op	   20813 allocs/op
+BenchmarkMount1000Build-8          	    1479	    855959 ns/op	 1129553 B/op	   20813 allocs/op
+BenchmarkMount1000Render-8         	    1647	    731425 ns/op	 1919320 B/op	   13008 allocs/op
+BenchmarkMount1000Render-8         	    1518	    807195 ns/op	 1919320 B/op	   13008 allocs/op
+BenchmarkMount1000Render-8         	    1621	    723967 ns/op	 1919320 B/op	   13008 allocs/op
+BenchmarkMount1000Render-8         	    1644	    736447 ns/op	 1919320 B/op	   13008 allocs/op
+BenchmarkMount1000Render-8         	    1621	    744071 ns/op	 1919320 B/op	   13008 allocs/op
+BenchmarkMount1000Render-8         	    1657	    727421 ns/op	 1919320 B/op	   13008 allocs/op
+BenchmarkMount1000Encode-8         	    2678	    449665 ns/op	     290 B/op	       0 allocs/op
+BenchmarkMount1000Encode-8         	    2672	    454675 ns/op	     290 B/op	       0 allocs/op
+BenchmarkMount1000Encode-8         	    2653	    449570 ns/op	     292 B/op	       0 allocs/op
+BenchmarkMount1000Encode-8         	    2538	    449810 ns/op	     306 B/op	       0 allocs/op
+BenchmarkMount1000Encode-8         	    2664	    451650 ns/op	     291 B/op	       0 allocs/op
+BenchmarkMount1000Encode-8         	    2652	    498113 ns/op	     292 B/op	       0 allocs/op
+goos: darwin
+goarch: arm64
+pkg: github.com/yogisalomo/goowee/ssr
+cpu: Apple M1
+BenchmarkSSRParallel-8   	    5104	    213447 ns/op	  211735 B/op	    3878 allocs/op
+BenchmarkSSRParallel-8   	    4573	    259557 ns/op	  211739 B/op	    3878 allocs/op
+BenchmarkSSRParallel-8   	    5756	    244239 ns/op	  211744 B/op	    3878 allocs/op
+BenchmarkSSRParallel-8   	    4432	    236217 ns/op	  211742 B/op	    3878 allocs/op
+BenchmarkSSRParallel-8   	    4605	    247493 ns/op	  211744 B/op	    3878 allocs/op
+BenchmarkSSRParallel-8   	    4936	    235039 ns/op	  211749 B/op	    3878 allocs/op
+pkg: github.com/yogisalomo/goowee/examples/counter
+BenchmarkExampleWASM 1 6325997 raw-B 1594951 gzip-B 1131775 brotli-B
