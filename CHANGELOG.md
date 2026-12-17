@@ -11,6 +11,10 @@ time. The public surface freezes under semver at v1.
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-17
+
+A patch release that makes worker mode work in `goowee build` output.
+
 ### Fixed
 
 - Worker mode now boots in a `goowee build` output. The worker looked for the
@@ -1234,6 +1238,7 @@ surface at the first release rather than a diff.
 [0.1.0]: https://github.com/yogisalomo/goowee/releases/tag/v0.1.0
 
 [Unreleased]: https://github.com/yogisalomo/goowee/compare/v0.5.0...HEAD
+[0.5.1]: https://github.com/yogisalomo/goowee/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/yogisalomo/goowee/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/yogisalomo/goowee/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/yogisalomo/goowee/compare/v0.2.7...v0.3.0
