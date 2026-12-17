@@ -11,6 +11,13 @@ time. The public surface freezes under semver at v1.
 
 ## [Unreleased]
 
+### Fixed
+
+- Worker mode now boots in a `goowee build` output. The worker looked for the
+  page's `wasm_exec.js` script by its plain name, so it missed the hashed
+  `wasm_exec.<hash>.js` the build writes and failed to load `wasm_exec.js`
+  (HTTP 404). Passing `wasmExec` to `goowee.boot` was the workaround.
+
 ## [0.5.0] — 2026-12-14
 
 A minor release with one breaking change: `core` is now only the public API,

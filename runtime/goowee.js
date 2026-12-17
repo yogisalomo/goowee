@@ -566,9 +566,10 @@ function islandStandIns() {
 }
 
 // pageWasmExec is the URL of the page's own wasm_exec.js script, if it has
-// one: the loader the worker should import too.
+// one: the loader the worker should import too. goowee build names it
+// wasm_exec.<hash>.js, so the hash is allowed.
 function pageWasmExec() {
-    for (const s of document.scripts) if (/(^|\/)wasm_exec\.js(\?|$)/.test(s.getAttribute("src") || "")) return s.src;
+    for (const s of document.scripts) if (/(^|\/)wasm_exec(\.[0-9a-f]+)?\.js(\?|$)/.test(s.getAttribute("src") || "")) return s.src;
     return null;
 }
 
