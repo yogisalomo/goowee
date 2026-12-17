@@ -25,7 +25,8 @@ One option on the page, nothing in Go:
   page's own origin, like any worker script. With a Content Security Policy,
   allow it: `worker-src 'self'`.
 - The worker loads `wasm_exec.js` too: by default the one the page loads (its
-  `<script src>`), else `wasm_exec.js` next to the page. Pass
+  `<script src>`, including the hashed name `goowee build` gives it), else
+  `wasm_exec.js` next to the page. Pass
   `{wasmExec: "/assets/wasm_exec.js"}` to name it. The page itself doesn't
   need the `<script>` for it in worker mode.
 - `localStorage.setItem("goowee-worker", "1")` turns worker mode on without

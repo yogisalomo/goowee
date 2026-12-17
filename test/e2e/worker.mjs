@@ -1,7 +1,9 @@
 // Runs test/e2e/hello in a Web Worker (#158, phase 4): the page boots with
 // goowee.boot({worker: true}) and has no wasm_exec.js script tag; the worker
 // loads it, runs the Go program, and sends its batches to the page, which
-// forwards events back. Also checks that a missing wasm rejects the boot.
+// forwards events back. Also checks that the worker finds the page's own
+// wasm_exec.js script under goowee build's hashed name, and that a missing
+// wasm rejects the boot.
 // Usage: node test/e2e/worker.mjs   (run.sh runs it)
 import { createServer } from "node:http";
 import { readFileSync, existsSync, mkdtempSync, copyFileSync, rmSync } from "node:fs";
@@ -18,9 +20,16 @@ copyFileSync("runtime/goowee.js", join(dir, "goowee.js"));
 
 // No wasm_exec.js on the page: only the worker loads it.
 const page = (wasm) => `<!doctype html><html><head><meta charset="utf-8"><title>Shell title</title><script src="/goowee.js"></script></head><body><div id="root"><p class="splash">Loading…</p></div><script>window.__boot = goowee.boot({wasm: "${wasm}", wasmExec: "/wasm_exec.js", worker: true}); window.__boot.catch(function (e) { window.__rejected = e.message; });</script></body></html>`;
+// A goowee build page: wasm_exec.js is on the page under a hashed name and
+// boot doesn't name it, so the worker has to find the script tag. No plain
+// /wasm_exec.js is served here.
+const HASHED = "/wasm_exec.0123456789.js";
+const hashedPage = `<!doctype html><html><head><meta charset="utf-8"><title>Shell title</title><script src="${HASHED}"></script><script src="/goowee.js"></script></head><body><div id="root"><p class="splash">Loading…</p></div><script>window.__boot = goowee.boot({wasm: "/main.wasm", worker: true}); window.__boot.catch(function (e) { window.__rejected = e.message; });</script></body></html>`;
 const server = createServer((req, res) => {
   const path = new URL(req.url, "http://x").pathname;
   if (path === "/wasm_exec.js" || path === "/goowee.js") { res.writeHead(200, { "content-type": "text/javascript" }); return res.end(readFileSync(join(dir, path))); }
+  if (path === HASHED) { res.writeHead(200, { "content-type": "text/javascript" }); return res.end(readFileSync(join(dir, "wasm_exec.js"))); }
+  if (path === "/hashed/") { res.writeHead(200, { "content-type": "text/html" }); return res.end(hashedPage); }
   if (path === "/main.wasm") { res.writeHead(200, { "content-type": "application/wasm" }); return res.end(readFileSync(join(dir, "main.wasm"))); }
   if (path === "/") { res.writeHead(200, { "content-type": "text/html" }); return res.end(page("/main.wasm")); }
   if (path === "/missing/") { res.writeHead(200, { "content-type": "text/html" }); return res.end(page("/missing.wasm")); }
@@ -76,12 +85,17 @@ try {
   check(log.length === 0, "console errors or warnings: " + log.join(" | "));
 
   log = [];
+  await send("Page.navigate", { url: `http://localhost:${PORT}/hashed/` });
+  check(await waitFor(`document.querySelector("#hello")?.textContent === "clicked 0"`), "with a hashed wasm_exec.js on the page, the app didn't render from the worker: " + await ev(`JSON.stringify([window.__rejected, document.body.innerHTML.slice(0, 200)])`));
+  check(log.length === 0, "hashed wasm_exec.js page, console errors or warnings: " + log.join(" | "));
+
+  log = [];
   await send("Page.navigate", { url: `http://localhost:${PORT}/missing/` });
   check(await waitFor(`!!window.__rejected`), "a missing wasm didn't reject the boot");
   const err = await ev(`JSON.stringify([window.__rejected, goowee.bootError && goowee.bootError.message])`);
   check(/missing\.wasm failed: HTTP 404/.test(err) && JSON.parse(err)[1] === JSON.parse(err)[0], "boot error: " + err);
 } catch (e) { fail.push(e.message); }
-console.log(fail.length ? "WORKER CHECK FAIL:\n- " + fail.join("\n- ") : "WORKER CHECK PASS: hello runs in a worker (render, clicks, reactive title, no wasm_exec.js on the page); a missing wasm rejects the boot");
+console.log(fail.length ? "WORKER CHECK FAIL:\n- " + fail.join("\n- ") : "WORKER CHECK PASS: hello runs in a worker (render, clicks, reactive title, no wasm_exec.js on the page); finds a hashed wasm_exec.js; a missing wasm rejects the boot");
 ws.close(); server.close(); rmSync(dir, { recursive: true, force: true });
 await new Promise((r) => { chrome.once("exit", r); chrome.kill(); setTimeout(r, 5000).unref(); });
 try { rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); } catch {}
